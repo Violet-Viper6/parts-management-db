@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+
+# 便携运行时 / 第三方大文件（不进仓库，迁移时单独拷）
+runtime/
+mysql-portable/
+*.zip
+
+# 数据库数据目录（用脚本重建，禁止把数据文件直接拷来拷去）
+data/
+mysql-data/
+
+# 环境变量与密钥（数据库密码、AI Key 都放这里，别提交）
+.env
+.env.*
+
+# 日志与临时文件
+*.log
+*.tmp
+~$*
+
+# 系统文件
+.DS_Store
+Thumbs.db
+desktop.ini
