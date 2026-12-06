@@ -72,10 +72,11 @@ const FX = {
 const DISC_CLOSED = 104;
 const DISC_OPEN_SCALE = 144 / 104;
 const BLOT = 56;
-const FAN_R = 268;
-/* 扇形从 186°（几乎水平向左）扫到 ~90°（几乎垂直向下），共 8 个入口：
-   总览在最上/最外，依次下滑，最后是「AI 助手」「退出登录」 —— 顺着手指下滑的阅读顺序 */
-const FAN_A0 = 186, FAN_STEP = 13.6;
+/* 8 个入口要「一颗一颗分开」，不能连成一条：
+   相邻球心距 = 2R·sin(step/2)。这里取 R=330 / step=15°，间距 ≈86px，
+   比球径 56px 多出 ~30px 空隙，goo 只会在球与圆盘之间轻微粘连，不会把 8 颗糊成一条。 */
+const FAN_R = 330;
+const FAN_A0 = 190, FAN_STEP = 15;
 
 let MX = 0, MY = 0;                      // MENU 圆心
 let navOpen = false;
