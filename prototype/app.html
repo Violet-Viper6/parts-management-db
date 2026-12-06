@@ -1038,6 +1038,51 @@ const roleKey = (qs.get('role') && ROLES[qs.get('role')]) ? qs.get('role') : 'ad
 const ROLE = ROLES[roleKey];
 const can = k => ROLE.allow.indexOf(k) !== -1;
 
+/* ==========================================================================
+   动效预设 —— 用 ?anim=a|b|c 现场对比，默认 a
+   a 工业仪表：无回弹、快、稳（推荐）
+   b 液态弹性：收敛版回弹，Q 弹
+   c 卡片堆叠：3D 微微翻起 + 位移，办公软件感
+   ========================================================================== */
+const ANIM_KEY = (qs.get('anim') || 'a').toLowerCase();
+const ANIM_ALL = {
+  a: {
+    label: '工业仪表',
+    panelIn:  { from:{ scale:.965, opacity:0 },
+                to:{ scale:1, opacity:1, duration:.42, ease:'power4.out' } },
+    panelOut: { to:{ scale:1.012, opacity:0, duration:.2, ease:'power2.in' } },
+    kid:      { from:{ y:10, opacity:0 },
+                to:{ y:0, opacity:1, duration:.34, stagger:.018, delay:.05, ease:'power3.out' } },
+    fill:     { duration:.7, delay:.18, ease:'power3.out', stagger:.045 },
+    bubble:   { duration:.5,  ease:'power3.out', stagger:.045, fromScale:.2 },
+    disc:     { duration:.45, ease:'power3.out' },
+  },
+  b: {
+    label: '液态弹性',
+    panelIn:  { from:{ scale:.9, opacity:0 },
+                to:{ scale:1, opacity:1, duration:.92, ease:'elastic.out(1,.78)' } },
+    panelOut: { to:{ scale:.94, opacity:0, duration:.3, ease:'back.in(1.8)' } },
+    kid:      { from:{ y:16, opacity:0 },
+                to:{ y:0, opacity:1, duration:.5, stagger:.035, delay:.18, ease:'back.out(1.6)' } },
+    fill:     { duration:.9, delay:.28, ease:'power3.out', stagger:.06 },
+    bubble:   { duration:.86, ease:'elastic.out(1,.62)', stagger:.055, fromScale:.18 },
+    disc:     { duration:.8,  ease:'elastic.out(1,.7)' },
+  },
+  c: {
+    label: '卡片堆叠',
+    panelIn:  { from:{ scale:.92, opacity:0, y:28, rotateX:-9, transformPerspective:1400 },
+                to:{ scale:1, opacity:1, y:0, rotateX:0,
+                     duration:.62, ease:'power3.out' } },
+    panelOut: { to:{ scale:.965, opacity:0, y:-16, duration:.26, ease:'power2.in' } },
+    kid:      { from:{ y:18, opacity:0 },
+                to:{ y:0, opacity:1, duration:.46, stagger:.026, delay:.1, ease:'power2.out' } },
+    fill:     { duration:.8, delay:.24, ease:'power2.out', stagger:.05 },
+    bubble:   { duration:.6, ease:'power2.out', stagger:.045, fromScale:.2 },
+    disc:     { duration:.5, ease:'power2.out' },
+  },
+};
+const ANIM = ANIM_ALL[ANIM_KEY] || ANIM_ALL.a;
+
 /* ---------------- 几何参数 ---------------- */
 const DISC_CLOSED = 104;
 const DISC_OPEN_SCALE = 144 / 104;
@@ -1051,6 +1096,7 @@ let MX = 0, MY = 0;                      // MENU 圆心
 let navOpen = false;
 let hoverKey = null;                     // 当前悬停的业务球（防止提示语和模块名打架）
 let activePanel = null;
+let navTl = null;                        // 收起动画的时间线（重开时要打断它）
 const items = {};                        // key -> {blob, ico, dx, dy, ring}
 
 /* ==========================================================================
@@ -1157,16 +1203,20 @@ function openNav() {
   if (navOpen) return;
   navOpen = true;
   hoverKey = null;
+  /* 关键：如果上一次"收起"还没播完就又被点开，先把那条时间线杀掉，
+     否则它播到结尾会把刚展开的球全部设成透明 —— 表现就是"点了先出来又没了" */
+  if (navTl) { navTl.kill(); navTl = null; }
   document.body.classList.add('nav-open');   // 顺手把 6 个球的 pointer-events 一起打开
   const scrim = document.getElementById('navScrim');
   scrim.classList.add('on');
   gsap.to(scrim, { autoAlpha: 1, duration: .3, ease: 'power2.out', overwrite: true });
 
-  /* 先把上一轮所有残留动画杀干净，避免"收一半又弹回来" */
   NAV.forEach(n => { const it = items[n.key]; gsap.killTweensOf([it.blob, it.ico]); });
 
-  gsap.to(discBlob, { scale: DISC_OPEN_SCALE, duration: .8, ease: 'back.out(1.9)', overwrite: true });
-  gsap.to(discRing, { scale: DISC_OPEN_SCALE, duration: .8, ease: 'back.out(1.9)', overwrite: true });
+  /* 圆盘 + 描边 + 点击热区一起放大（热区不跟着放大的话，点大盘边缘会"没反应"） */
+  gsap.to(discBlob, { scale: DISC_OPEN_SCALE, ...ANIM.disc, overwrite: true });
+  gsap.to(discRing, { scale: DISC_OPEN_SCALE, ...ANIM.disc, overwrite: true });
+  gsap.to(discHit,  { scale: DISC_OPEN_SCALE, ...ANIM.disc, overwrite: true });
 
   /* MENU 字样先撤；提示语延后出现，且只有"确实没在悬停"时才出 */
   gsap.to(discWord, { opacity: 0, scale: .86, duration: .16, ease: 'power2.in', overwrite: true });
@@ -1178,15 +1228,12 @@ function openNav() {
   /* 6 个球：从圆心"胀"出来，goo 会让它们和圆盘连成一片 */
   NAV.forEach((n, i) => {
     const it = items[n.key];
-    const t = i * 0.055;
-    gsap.fromTo(it.blob,
-      { x: 0, y: 0, scale: .18, opacity: 0 },
-      { x: it.dx, y: it.dy, scale: 1, opacity: 1,
-        duration: .9, ease: 'back.out(2.2)', delay: t, overwrite: true });
-    gsap.fromTo(it.ico,
-      { x: 0, y: 0, scale: .18, opacity: 0 },
-      { x: it.dx, y: it.dy, scale: 1, opacity: 1,
-        duration: .9, ease: 'back.out(2.2)', delay: t, overwrite: true });
+    const d = i * ANIM.bubble.stagger;
+    const from = { x: 0, y: 0, scale: ANIM.bubble.fromScale, opacity: 0 };
+    const to   = { x: it.dx, y: it.dy, scale: 1, opacity: 1,
+                   duration: ANIM.bubble.duration, ease: ANIM.bubble.ease, delay: d, overwrite: true };
+    gsap.fromTo(it.blob, from, to);
+    gsap.fromTo(it.ico,  from, to);
   });
 }
 
@@ -1194,33 +1241,37 @@ function closeNav(after) {
   if (!navOpen) { if (after) after(); return; }
   navOpen = false;
   hoverKey = null;
+  if (navTl) { navTl.kill(); navTl = null; }
   document.body.classList.remove('nav-open');
   const scrim = document.getElementById('navScrim');
   scrim.classList.remove('on');
   gsap.to(scrim, { autoAlpha: 0, duration: .26, ease: 'power2.in', overwrite: true });
   resetDiscLabel();
 
-  gsap.to(discBlob, { scale: 1, duration: .5, ease: 'back.in(1.6)', overwrite: true });
-  gsap.to(discRing, { scale: 1, duration: .5, ease: 'back.in(1.6)', overwrite: true });
-  gsap.to(discWord, { opacity: 1, scale: 1, duration: .3, delay: .16, ease: 'power2.out', overwrite: true });
+  const back = { duration: .42, ease: 'power3.in', overwrite: true };
+  gsap.to(discBlob, { scale: 1, ...back });
+  gsap.to(discRing, { scale: 1, ...back });
+  gsap.to(discHit,  { scale: 1, ...back });
+  gsap.to(discWord, { opacity: 1, scale: 1, duration: .3, delay: .14, ease: 'power2.out', overwrite: true });
 
   /* 倒序吸回圆心；结束时强制复位一次，杜绝"收回后还剩一个小圆" */
-  const tl = gsap.timeline({
+  navTl = gsap.timeline({
     onComplete: () => {
       NAV.forEach(n => {
         const it = items[n.key];
         gsap.set([it.blob, it.ico], { x: 0, y: 0, scale: .18, opacity: 0 });
       });
+      navTl = null;
       if (after) after();
     }
   });
   for (let i = NAV.length - 1; i >= 0; i--) {
     const it = items[NAV[i].key];
     gsap.killTweensOf([it.blob, it.ico]);
-    tl.to([it.blob, it.ico], {
+    navTl.to([it.blob, it.ico], {
       x: 0, y: 0, scale: .18, opacity: 0,
-      duration: .4, ease: 'back.in(1.9)'
-    }, (NAV.length - 1 - i) * 0.035);
+      duration: .38, ease: 'back.in(1.9)'
+    }, (NAV.length - 1 - i) * 0.032);
   }
 }
 
@@ -1267,35 +1318,40 @@ function openPanel(key) {
   /* 同一个模块再点一次：只把菜单收起来，不重播入场（否则会"闪一下像消失了"） */
   if (activePanel === panel && panel.style.display !== 'none') return;
 
-  if (activePanel && activePanel !== panel) {
-    gsap.to(activePanel, { scale: .2, opacity: 0, duration: .3, ease: 'power3.in',
-      onComplete: () => { activePanel.classList.remove('on'); activePanel.style.display = 'none'; } });
+  /* 关键修复：先把"旧的"抓成本地常量。
+     以前这里读的是 activePanel，但下面几行就把 activePanel 指向新面板了，
+     于是旧面板的 onComplete 会把【新面板】display:none —— 这就是"切过去闪一下就没"的元凶。 */
+  const prev = activePanel;
+  if (prev && prev !== panel) {
+    gsap.killTweensOf(prev);
+    gsap.to(prev, {
+      ...ANIM.panelOut.to, overwrite: true,
+      onComplete: () => { prev.classList.remove('on'); prev.style.display = 'none'; }
+    });
   }
+
   activePanel = panel;
   panel.classList.add('on');
   panel.style.display = 'flex';
 
-  gsap.fromTo(panel,
-    { scale: .16, opacity: 0 },
-    { scale: 1, opacity: 1, duration: .85, ease: 'back.out(2.4)',
-      onComplete: () => { gsap.set(panel, { clearProps: 'transform' }); } }
-  );
+  gsap.killTweensOf(panel);
+  gsap.fromTo(panel, { ...ANIM.panelIn.from }, {
+    ...ANIM.panelIn.to, overwrite: true,
+    onComplete: () => { gsap.set(panel, { clearProps: 'transform' }); }
+  });
 
-  /* 面板里的小元素跟着弹一下 */
+  /* 面板里的小元素跟着浮上来 */
   const kids = panel.querySelectorAll('.kpi, .card, .tabs .tab');
   if (kids.length) {
-    gsap.fromTo(kids, { y: 14, opacity: 0 },
-      { y: 0, opacity: 1, duration: .5, stagger: .035, delay: .22, ease: 'power3.out' });
+    gsap.killTweensOf(kids);
+    gsap.fromTo(kids, { ...ANIM.kid.from }, { ...ANIM.kid.to, overwrite: true });
   }
 
-  /* 报表页的条形图 */
+  /* 报表 / 总览 的条形图 */
   const fills = panel.querySelectorAll('.fill');
   if (fills.length) {
     fills.forEach(f => { f.style.width = '0%'; });
-    gsap.to(fills, {
-      width: (i, t) => t.dataset.w + '%', duration: .9, delay: .35,
-      stagger: .06, ease: 'power3.out'
-    });
+    gsap.to(fills, { width: (i, t) => t.dataset.w + '%', ...ANIM.fill, overwrite: true });
   }
 }
 
@@ -1303,8 +1359,11 @@ function closePanel() {
   if (!activePanel) return;
   const p = activePanel;
   activePanel = null;
-  gsap.to(p, { scale: .2, opacity: 0, duration: .38, ease: 'back.in(2.2)',
-    onComplete: () => { p.classList.remove('on'); p.style.display = 'none'; } });
+  gsap.killTweensOf(p);
+  gsap.to(p, {
+    ...ANIM.panelOut.to, overwrite: true,
+    onComplete: () => { p.classList.remove('on'); p.style.display = 'none'; }
+  });
 }
 
 document.addEventListener('keydown', e => {
@@ -1374,6 +1433,7 @@ function boot() {
   document.getElementById('brand').style.opacity = 1;
   gsap.set(discBlob, { scale: 1 });
   gsap.set(discRing, { scale: 1 });
+  gsap.set(discHit, { scale: 1 });
   gsap.set(discWord, { opacity: 1, scale: 1 });
   gsap.set(discLabel, { opacity: 0 });
   NAV.forEach(n => {
@@ -1423,7 +1483,9 @@ function boot() {
    ?role=buyer          换角色看权限差异
    ========================================================================== */
 window.addEventListener('resize', () => {
-  if (navOpen) closeNav();
+  if (navTl) { navTl.kill(); navTl = null; }
+  if (navOpen) { navOpen = false; document.body.classList.remove('nav-open'); }
+  gsap.set([discBlob, discRing, discHit], { scale: 1 });
   layout();
 });
 
