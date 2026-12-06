@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>TTTISE STUDIO · 进场预加载</title>
+<style>
+  :root{
+    --orange:#ff782b;
+    --ink:#111111;
+    --fg:#f4f1ea;
+    --cell:12px;   /* 方块边长 */
+    --gap:5px;     /* 方块间距 */
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    background:var(--ink);
+    color:var(--fg);
+    font-family:"Helvetica Neue",Arial,"PingFang SC","Microsoft YaHei",sans-serif;
+    overflow:hidden;
+    -webkit-font-smoothing:antialiased;
+  }
+
+  /* ============ ① 预加载层：橙色遮罩 + LOADING 点阵 ============ */
+  .preloader{
+    position:fixed; inset:0;
+    z-index:100;
+    overflow:hidden;
+    /* 注意：这里必须透明，橙色只由内部 wipe 层提供。
+       否则擦除时裁掉 wipe 层只会露出同色父层，等于“硬切”。 */
+    background:transparent;
+  }
+  /* 这一层是被 clip-path 刮走的对象；旋转 -10° 后，
+     在它自身坐标系里的“垂直擦除”看上去就是屏幕上的“斜切对角线”。 */
+  .preloader__wipe{
+    position:absolute;
+    inset:-32vmax;                 /* 放大，保证擦除过程中四角不露底 */
+    background:var(--orange);
+    transform:rotate(-10deg);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    will-change:clip-path;
+  }
+  .load-grid{
+    display:grid;
+    gap:var(--gap);
+    transform:rotate(10deg);       /* 抵消父层的 -10°，文字保持水平 */
+    will-change:transform;
+  }
+  .load-grid .block{
+    width:var(--cell); height:var(--cell);
+    background:#111;
+    transform:scale(0);            /* 初始为 0，由时间线撑开 */
+    will-change:transform;
+  }
+  .load-grid .block.is-off{visibility:hidden}  /* 占位格，保住点阵网格 */
+
+  /* ============ ② hero 内容层 ============ */
+  .hero{
+    position:relative; z-index:1;
+    width:100%; min-height:100vh;
+    display:flex; align-items:center; justify-content:center;
+    gap:clamp(2rem,5vw,5rem);
+    padding:0 6vw;
+  }
+  .hero__canvas{
+    width:clamp(220px,26vw,360px);
+    flex:0 0 auto;
+  }
+  #asciiCanvas{display:block; width:100%; height:auto}
+
+  .hero__title{
+    position:relative;
+    font-size:clamp(2rem,6vw,5.4rem);
+    font-weight:800;
+    line-height:.98;
+    letter-spacing:-.035em;
+    white-space:nowrap;
+    overflow:hidden;               /* 裁掉遮罩滑出的部分 */
+  }
+  .reveal-mask{
+    position:absolute; inset:-2px;
+    background:var(--ink);         /* 与页面同色：看起来就是“被盖住” */
+    will-change:transform;
+  }
+
+  /* 重播提示 */
+  .hint{
+    position:fixed; right:18px; bottom:14px; z-index:5;
+    font-size:11px; letter-spacing:.2em; color:#6f6a61;
+    opacity:0; user-select:none; pointer-events:none;
+  }
+</style>
+</head>
+<body>
+
+<!-- ① 预加载遮罩层 -->
+<div class="preloader" id="preloader">
+  <div class="preloader__wipe" id="wipeLayer">
+    <div class="load-grid" id="loadGrid"><!-- 方块由 JS 按点阵生成 --></div>
+  </div>
+</div>
+
+<!-- ② hero 内容层 -->
+<main class="hero">
+  <div class="hero__canvas">
+    <canvas id="asciiCanvas" width="420" height="520"></canvas>
+  </div>
+  <h1 class="hero__title">
+    <span id="heroTitle">TTTISE STUDIO</span>
+    <span class="reveal-mask" id="revealMask"></span>
+  </h1>
+</main>
+
+<div class="hint" id="hint">按 R 重播</div>
+
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+<script>
+/* =========================================================================
+   可调参数（改这里即可，不用动下面的逻辑）
+   ========================================================================= */
+const LOADING_TEXT = 'LOADING';        // 点阵文字
+const GRID_COLS    = 46;               // 点阵分辨率：列
+const GRID_ROWS    = 13;               // 点阵分辨率：行
+const CHAR_SET     = ' .:-=+*#%@';     // ASCII 由暗到亮
+const CELL_W       = 8;                // ASCII 单元宽（画布像素）
+const CELL_H       = 11;               // ASCII 单元高（画布像素）
+
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+
+/* =========================================================================
+   1. 生成 LOADING 点阵图案
+   —— 先把文字画到离屏 canvas，再按网格采样，得到 0/1 矩阵
+   ========================================================================= */
+function buildPattern() {
+  const o = document.createElement('canvas');
+  o.width  = GRID_COLS * 8;
+  o.height = GRID_ROWS * 8;
+  const c = o.getContext('2d');
+
+  c.fillStyle = '#000';
+  c.fillRect(0, 0, o.width, o.height);
+
+  let size = o.height * 1.02;
+  const setFont = s => {
+    c.font = `900 ${s}px "Arial Black","Helvetica Neue",Arial,sans-serif`;
+  };
+  // 自适应字号，保证文字不超出画布
+  setFont(size);
+  while (c.measureText(LOADING_TEXT).width > o.width * 0.9 && size > 8) {
+    size -= 2; setFont(size);
+  }
+
+  c.fillStyle = '#fff';
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillText(LOADING_TEXT, o.width / 2, o.height / 2);
+
+  const data = c.getImageData(0, 0, o.width, o.height).data;
+  const cw = o.width / GRID_COLS;
+  const ch = o.height / GRID_ROWS;
+  const matrix = [];
+
+  for (let r = 0; r < GRID_ROWS; r++) {
+    const row = [];
+    for (let col = 0; col < GRID_COLS; col++) {
+      let sum = 0, n = 0;
+      for (let y = Math.floor(r * ch); y < (r + 1) * ch; y++) {
+        for (let x = Math.floor(col * cw); x < (col + 1) * cw; x++) {
+          sum += data[(y * o.width + x) * 4]; // 取 R 通道即可（纯黑白）
+          n++;
+        }
+      }
+      row.push(sum / n > 60);
+    }
+    matrix.push(row);
+  }
+  return matrix;
+}
+
+/* =========================================================================
+   2. 按矩阵渲染方块 DOM
+   —— 关闭的格子也放占位块，保住网格几何，后面 stagger:center 才准
+   ========================================================================= */
+const loadGrid = document.getElementById('loadGrid');
+const blocks   = [];
+const matrix   = buildPattern();
+
+loadGrid.style.gridTemplateColumns = `repeat(${GRID_COLS}, var(--cell))`;
+
+matrix.forEach(row => {
+  row.forEach(on => {
+    const b = document.createElement('div');
+    b.className = 'block' + (on ? '' : ' is-off');
+    loadGrid.appendChild(b);
+    if (on) blocks.push(b);
+  });
+});
+
+/* =========================================================================
+   3. ASCII 人像：先用矢量画一张“人像”亮度图，再映射成字符网格
+   —— 不依赖任何外部图片，双击即可跑
+   ========================================================================= */
+const canvas = document.getElementById('asciiCanvas');
+const ctx = canvas.getContext('2d');
+
+function buildPortraitImage() {
+  const w = canvas.width, h = canvas.height;
+  const o = document.createElement('canvas');
+  o.width = w; o.height = h;
+  const c = o.getContext('2d');
+
+  // 背景：中心柔光
+  c.fillStyle = '#000';
+  c.fillRect(0, 0, w, h);
+  const bg = c.createRadialGradient(w * 0.5, h * 0.4, 8, w * 0.5, h * 0.4, w * 0.7);
+  bg.addColorStop(0, '#333029');
+  bg.addColorStop(1, '#000000');
+  c.fillStyle = bg;
+  c.fillRect(0, 0, w, h);
+
+  // 肩膀（大片圆润体块，要压到画面底边才有“半身像”的感觉）
+  const sh = c.createLinearGradient(0, h * 0.60, 0, h);
+  sh.addColorStop(0, '#ded9d0');
+  sh.addColorStop(1, '#4e4b45');
+  c.fillStyle = sh;
+  c.beginPath();
+  c.ellipse(w * 0.5, h * 0.99, w * 0.46, h * 0.38, 0, 0, Math.PI * 2);
+  c.fill();
+
+  // 脖子
+  c.fillStyle = '#8f8a81';
+  c.beginPath();
+  c.ellipse(w * 0.5, h * 0.575, w * 0.085, h * 0.10, 0, 0, Math.PI * 2);
+  c.fill();
+
+  // 头（带侧向渐变，产生体积感）
+  const head = c.createLinearGradient(w * 0.3, h * 0.16, w * 0.76, h * 0.60);
+  head.addColorStop(0, '#faf7f0');
+  head.addColorStop(0.55, '#cfc9bf');
+  head.addColorStop(1, '#7e7972');
+  c.fillStyle = head;
+  c.beginPath();
+  c.ellipse(w * 0.5, h * 0.375, w * 0.225, h * 0.215, 0, 0, Math.PI * 2);
+  c.fill();
+
+  // 头发（压暗上半部，形成“暗—亮”对比，ASCII 才有层次）
+  c.fillStyle = '#33312c';
+  c.beginPath();
+  c.ellipse(w * 0.5, h * 0.305, w * 0.235, h * 0.165, 0, Math.PI, Math.PI * 2);
+  c.fill();
+
+  // 右侧轮廓光
+  const rim = c.createLinearGradient(w * 0.66, h * 0.18, w * 0.88, h * 0.60);
+  rim.addColorStop(0, 'rgba(255,255,255,.5)');
+  rim.addColorStop(1, 'rgba(255,255,255,0)');
+  c.fillStyle = rim;
+  c.beginPath();
+  c.ellipse(w * 0.5, h * 0.375, w * 0.225, h * 0.215, 0, -0.6, 1.0);
+  c.fill();
+
+  return o;
+}
+
+// 生成字符单元（一次算好，动画里只做位移/换字）
+const cells = (() => {
+  const img = buildPortraitImage();
+  const w = img.width, h = img.height;
+  const d = img.getContext('2d').getImageData(0, 0, w, h).data;
+  const out = [];
+
+  for (let y = 0; y < h; y += CELL_H) {
+    for (let x = 0; x < w; x += CELL_W) {
+      const px = Math.min(w - 1, x + (CELL_W >> 1));
+      const py = Math.min(h - 1, y + (CELL_H >> 1));
+      const i = (py * w + px) * 4;
+      const lum = (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) / 255;
+      const ch = CHAR_SET[Math.round(lum * (CHAR_SET.length - 1))];
+      if (ch === ' ') continue;              // 空格不画，省性能
+
+      out.push({
+        x, y, ch,
+        r1: Math.random(), r2: Math.random(), r3: Math.random(),
+        n: 0                                  // 到人像中心的归一化距离，下面补
+      });
+    }
+  }
+
+  const cx = w * 0.5, cy = h * 0.42;
+  const maxD = Math.hypot(Math.max(cx, w - cx), Math.max(cy, h - cy));
+  out.forEach(c => { c.n = clamp(Math.hypot(c.x - cx, c.y - cy) / maxD); });
+  return out;
+})();
+
+/* p: 0 → 1   0 时几乎空白；1 时字符完全归位 */
+function drawAscii(p) {
+  const w = canvas.width, h = canvas.height;
+  ctx.fillStyle = '#111';
+  ctx.fillRect(0, 0, w, h);
+
+  // 中心柔光，让人像从暗底里“浮”出来
+  const g = ctx.createRadialGradient(w * .5, h * .42, 4, w * .5, h * .42, w * .62);
+  g.addColorStop(0, `rgba(255,120,43,${0.10 * p})`);
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, w, h);
+
+  ctx.font = `${CELL_H - 2}px "SFMono-Regular",Consolas,"Courier New",monospace`;
+  ctx.textBaseline = 'top';
+  ctx.fillStyle = '#f4f1ea';
+
+  for (let k = 0; k < cells.length; k++) {
+    const c = cells[k];
+
+    // 出现：从中心向外扩散；稳定：越靠中心越早定住
+    const appear = clamp((p * 1.5 - c.n * 0.85) / 0.45);
+    if (appear <= 0) continue;
+    const settle = clamp((p * 1.3 - c.n * 0.55) / 0.55);
+    const jitter = 1 - settle;
+
+    const ox = (c.r1 * 2 - 1) * 46 * jitter;
+    const oy = (c.r2 * 2 - 1) * 46 * jitter;
+
+    // 未稳定前用随机字符（“散乱”），稳定后换成目标字符
+    const ch = jitter > 0.22
+      ? CHAR_SET[1 + Math.floor(c.r3 * (CHAR_SET.length - 2))]
+      : c.ch;
+
+    ctx.globalAlpha = appear * (0.28 + 0.72 * settle);
+    ctx.fillText(ch, c.x + ox, c.y + oy);
+  }
+  ctx.globalAlpha = 1;
+}
+
+/* =========================================================================
+   4. 一条 gsap.timeline 串起全部动画
+   ========================================================================= */
+const preloader  = document.getElementById('preloader');
+const wipeLayer  = document.getElementById('wipeLayer');
+const revealMask = document.getElementById('revealMask');
+const heroTitle  = document.getElementById('heroTitle');
+const hint       = document.getElementById('hint');
+const ascii      = { p: 0 };              // 补间代理对象
+const wipe       = { v: 0 };              // 擦除进度 0→100（手写 clip-path）
+
+heroTitle.textContent = 'TTTISE STUDIO';
+
+let tl = null;
+
+function play() {
+  if (tl) tl.kill();
+
+  // —— 复位（保证可重播）——
+  gsap.set(preloader, { display: 'block' });
+  gsap.set(wipeLayer, { clipPath: 'inset(0% 0% 0% 0%)' });
+  wipe.v = 0;
+  wipeLayer.style.clipPath = 'inset(0% 0% 0% 0%)';
+  gsap.set(blocks, { scale: 0 });
+  gsap.set(loadGrid, { scale: 1 });
+  gsap.set(revealMask, { xPercent: 0, skewX: 0 });
+  gsap.set(hint, { opacity: 0 });
+  ascii.p = 0;
+  drawAscii(0);
+
+  tl = gsap.timeline({ defaults: { ease: 'power3.out' } });
+
+  tl
+    /* ① 方块从中心向外撑开，拼成 LOADING
+       注意：用 stagger.amount 控制“整体展开耗时”，不要用 each，
+       否则方块越多总时长越长（之前 250 个方块 × 0.016 = 4 秒，太慢） */
+    .to(blocks, {
+      scale: 1,
+      duration: 0.5,
+      ease: 'back.out(1.7)',
+      stagger: { amount: 0.6, from: 'center' }
+    })
+    /* 轻微呼吸，给眼睛一个“拼好了”的确认点 */
+    .to(loadGrid, { scale: 1.035, duration: 0.22, yoyo: true, repeat: 1, ease: 'sine.inOut' }, '>-0.05')
+
+    /* ② 斜切对角线擦除
+       —— 注意：GSAP 对 clip-path: inset(...) 的字符串插值不可靠（会退化成硬切），
+          所以这里用代理对象逐帧写 clip-path，结果确定，也方便调速度 */
+    .to(wipe, {
+      v: 100,
+      duration: 0.8,
+      ease: 'power3.inOut',
+      onUpdate: () => { wipeLayer.style.clipPath = `inset(0% 0% 0% ${wipe.v}%)`; }
+    }, '+=0.06')
+    .set(preloader, { display: 'none' })
+
+    /* ③-a 标题：斜向滑块揭开
+       —— 用 -=0.5 让它和“擦除”叠着走，避免擦除完成后出现一段纯黑空档 */
+    .fromTo(revealMask,
+      { xPercent: 0, skewX: 0 },
+      { xPercent: 110, skewX: -14, duration: 0.9, ease: 'power4.inOut' },
+      '-=0.5'
+    )
+    /* ③-b Canvas 人像：波纹扩散 + 字符汇聚（与标题同时起跑） */
+    .to(ascii, {
+      p: 1,
+      duration: 1.7,
+      ease: 'sine.inOut',
+      onUpdate: () => drawAscii(ascii.p)
+    }, '<')
+
+    .to(hint, { opacity: 1, duration: 0.6 }, '>-0.35');
+
+  return tl;
+}
+
+/* =========================================================================
+   5. 启动 & 重播
+   ========================================================================= */
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* 调试/截图用：
+   ?freeze=1.6  → 播放到 1.6s 后定格（方便截取中间帧）
+   ?noanim=1    → 直接呈现最终状态 */
+const qs = new URLSearchParams(location.search);
+const FREEZE = qs.has('freeze') ? parseFloat(qs.get('freeze')) : null;
+
+if (qs.get('noanim') === '1') {
+  gsap.set(preloader, { display: 'none' });
+  gsap.set(revealMask, { xPercent: 110, skewX: -14 });
+  ascii.p = 1; drawAscii(1);
+  gsap.set(hint, { opacity: 1 });
+} else if (FREEZE !== null) {
+  // 截图模式优先于“减少动效”：强行播放并定格
+  const t0 = play();
+  t0.pause();
+  t0.seek(FREEZE, false);   // 第二个参数 false：不要抑制回调，否则 onUpdate 不执行
+  drawAscii(ascii.p);
+} else if (reduceMotion) {
+  // 尊重系统设置：直接呈现结果
+  gsap.set(preloader, { display: 'none' });
+  gsap.set(revealMask, { xPercent: 110, skewX: -14 });
+  ascii.p = 1; drawAscii(1);
+  gsap.set(hint, { opacity: 1 });
+} else {
+  play();
+}
+
+window.addEventListener('keydown', e => {
+  if (e.key.toLowerCase() === 'r') { ascii.p = 0; play(); }
+});
+// 点右上角/双击也可重播，方便预览
+window.addEventListener('dblclick', () => { ascii.p = 0; play(); });
+</script>
+</body>
+</html>

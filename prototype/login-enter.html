@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>零件管理系统 · 登录与转场</title>
+<style>
+  @property --wipe { syntax: '<angle>'; inherits: false; initial-value: 90deg; }
+
+  :root{
+    --orange:#ff6a00;
+    --ink:#0f0f0f;
+    --fg:#f2efe9;
+    --dim:#8a857c;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    background:var(--ink); color:var(--fg);
+    font-family:"Helvetica Neue",-apple-system,Arial,"PingFang SC","Microsoft YaHei",sans-serif;
+    overflow:hidden; -webkit-font-smoothing:antialiased;
+  }
+
+  /* ============ 通用：标题揭示 ============ */
+  .title-line{position:relative; overflow:hidden; margin-bottom:12px; width:max-content; max-width:100%}
+  .title-line .text{
+    display:block; font-size:clamp(26px,3.9vw,56px); font-weight:800;
+    line-height:1.08; letter-spacing:-.03em; opacity:0;
+  }
+  .reveal-block{position:absolute; inset:0; transform:scaleX(0); transform-origin:left center}
+  .reveal-block.white{background:var(--fg)}
+  .reveal-block.orange{background:var(--orange)}
+
+  /* ============ ① 登录页（黑底，最先看到） ============ */
+  .gate{position:fixed; inset:0; z-index:10; background:var(--ink);
+        display:flex; flex-direction:column; padding:30px 52px}
+
+  /* 顶部不再是 MENU/CONTACT，而是真实的系统时间与地区 */
+  .gate-top{display:flex; justify-content:space-between; align-items:baseline;
+            font-size:12px; letter-spacing:.16em; color:var(--dim); opacity:0}
+  .gate-top .clock{color:var(--fg); font-size:14px; font-variant-numeric:tabular-nums}
+  .gate-top .sep{margin:0 10px; color:#3d3a34}
+
+  .gate-main{flex:1; display:grid; grid-template-columns:1.2fr 1fr; align-items:center; gap:60px}
+
+  .subtitle{margin-top:18px; font-size:14px; letter-spacing:.34em; color:var(--dim); opacity:0}
+
+  /* 登录卡片：替换掉原来的人像区域 */
+  .login-card{
+    justify-self:center; width:min(340px,100%);
+    padding:30px 28px 24px;
+    background:#151513; border:1px solid #262420;
+    opacity:0;
+  }
+  .login-card .card-title{font-size:12px; letter-spacing:.22em; color:var(--dim); margin-bottom:22px}
+  .login-card .card-title b{color:var(--fg); font-weight:600}
+  .field{display:block; margin-bottom:16px}
+  .field span{display:block; font-size:11px; letter-spacing:.18em; color:var(--dim); margin-bottom:7px}
+  .field input{
+    width:100%; padding:11px 12px; font-size:14px;
+    background:#0f0f0f; border:1px solid #2e2b26; color:var(--fg);
+    outline:none; transition:border-color .2s;
+  }
+  .field input:focus{border-color:var(--orange)}
+  .login-btn{
+    width:100%; margin-top:6px; padding:13px 0;
+    background:var(--orange); color:#fff; border:0; cursor:pointer;
+    font-size:13px; letter-spacing:.3em; text-indent:.3em;
+  }
+  .login-btn:disabled{opacity:.6; cursor:wait}
+  .login-card .tip{margin-top:14px; font-size:11px; color:#5f5a51; letter-spacing:.06em}
+  .login-card .err{margin-top:10px; font-size:11px; color:#ff5b4d; min-height:14px}
+  .gate-foot{font-size:11px; letter-spacing:.12em; color:#5f5a51; opacity:0}
+
+  /* ============ ② 橙色擦除层（最上层，擦入/擦出共用） ============ */
+  .wipe{
+    position:fixed; inset:0; z-index:999; display:none;
+    background:var(--orange);
+    align-items:center; justify-content:center; flex-direction:column; gap:32px;
+    /* 这层永远只是视觉遮罩，没有任何可点内容。
+       必须 pointer-events:none —— 否则即使被 mask 成全透明，它仍会盖住登录按钮吃掉点击。 */
+    pointer-events:none;
+
+    /* 以右下角为圆心，270°→360° 这一象限正好覆盖整屏。
+       --wipe = 90deg：全透明（看不到橙色）
+       --wipe = 0deg ：橙色铺满
+       所以 90→0 是"擦入"，0→90 是"擦出"，同一条动画用两次。 */
+    --wipe:90deg;
+    -webkit-mask:conic-gradient(from 270deg at 100% 100%, #0000 0deg var(--wipe), #000 var(--wipe) 360deg);
+            mask:conic-gradient(from 270deg at 100% 100%, #0000 0deg var(--wipe), #000 var(--wipe) 360deg);
+  }
+  /* 加载指示器：一排小黑方块（不是长条），由 JS 生成 */
+  .loader{display:flex; flex-direction:column; align-items:center; gap:26px}
+  .sq-row{position:relative; width:120px; height:16px}   /* 5×16px + 4×10px 间距 */
+  .sq{position:absolute; top:0; left:0; width:16px; height:16px; background:#111; opacity:0}
+  .loading-text{font-size:12px; letter-spacing:.42em; text-indent:.42em; color:#111}
+  .loading-text .char{display:inline-block}
+
+  /* ============ ③ 业务页（占位，阶段 4 再接数据库） ============ */
+  .app{position:fixed; inset:0; z-index:1; display:flex; flex-direction:column; opacity:0}
+  .app-top{display:flex; justify-content:space-between; align-items:center;
+           padding:18px 28px; border-bottom:1px solid #232119; opacity:0}
+  .app-top .brand{font-size:13px; letter-spacing:.18em}
+  .app-top .brand b{color:var(--orange)}
+  .app-top .who{font-size:12px; color:var(--dim)}
+  .app-top button{background:none; border:1px solid #33302a; color:var(--dim);
+                  padding:5px 12px; font-size:11px; cursor:pointer; margin-left:14px}
+  .app-body{flex:1; display:grid; grid-template-columns:200px 1fr; min-height:0}
+  .side{border-right:1px solid #232119; padding:22px 0}
+  .side li{list-style:none; padding:12px 24px; font-size:13px; color:var(--dim);
+           opacity:0; transform:translateX(-12px); cursor:pointer}
+  .side li.on{color:var(--fg); border-left:2px solid var(--orange); padding-left:22px}
+  .main{padding:28px; overflow:auto}
+  .main h2{font-size:18px; font-weight:600; margin-bottom:4px}
+  .main .sub{font-size:12px; color:var(--dim); margin-bottom:24px}
+  .cards{display:grid; grid-template-columns:repeat(3,1fr); gap:16px}
+  .stat-card{border:1px solid #262420; background:#151513; padding:20px}
+  .stat-card .k{font-size:11px; letter-spacing:.14em; color:var(--dim)}
+  .stat-card .v{font-size:30px; font-weight:700; margin:12px 0 6px; color:var(--fg)}
+  .stat-card .n{font-size:11px; color:#5f5a51}
+  .placeholder{margin-top:26px; font-size:12px; color:#5f5a51; line-height:1.9}
+
+  .hint{position:fixed; right:16px; bottom:12px; z-index:1000;
+        font-size:10px; letter-spacing:.2em; color:#5c5850; opacity:0; pointer-events:none}
+
+  /* GSAP 没加载成功 / 明确关闭动效时：所有"待动画"元素直接显示，保证页面可用 */
+  :is(.no-gsap, .no-anim) .gate-top,
+  :is(.no-gsap, .no-anim) .gate-foot,
+  :is(.no-gsap, .no-anim) .subtitle,
+  :is(.no-gsap, .no-anim) .login-card,
+  :is(.no-gsap, .no-anim) .card-title,
+  :is(.no-gsap, .no-anim) .field,
+  :is(.no-gsap, .no-anim) .login-btn,
+  :is(.no-gsap, .no-anim) .tip,
+  :is(.no-gsap, .no-anim) .title-line .text,
+  :is(.no-gsap, .no-anim) .app-top,
+  :is(.no-gsap, .no-anim) .stat-card,
+  :is(.no-gsap, .no-anim) .side li{
+    opacity:1 !important; transform:none !important;
+  }
+</style>
+</head>
+<body>
+
+<!-- ③ 业务页（最底层，登录成功后才露出来） -->
+<div class="app" id="app">
+  <div class="app-top">
+    <div class="brand">PARTS <b>MANAGEMENT</b> · 零件管理系统</div>
+    <div class="who">
+      <span id="whoName">admin</span> · 系统管理员
+      <button id="logoutBtn">退出登录</button>
+    </div>
+  </div>
+  <div class="app-body">
+    <ul class="side">
+      <li class="on">仪表盘</li>
+      <li>库存查询</li>
+      <li>采购入库</li>
+      <li>领用发料</li>
+      <li>报表中心</li>
+    </ul>
+    <div class="main">
+      <h2>仪表盘</h2>
+      <div class="sub">业务页面占位 · 阶段 4 按 ui-plan.md 接入真实数据</div>
+      <div class="cards">
+        <div class="stat-card"><div class="k">库存总值</div><div class="v">—</div><div class="n">来自视图 v_stock_value</div></div>
+        <div class="stat-card"><div class="k">低于安全库存</div><div class="v">—</div><div class="n">来自视图 v_part_stock</div></div>
+        <div class="stat-card"><div class="k">待审核领用</div><div class="v">—</div><div class="n">来自 requisition 表</div></div>
+      </div>
+      <div class="placeholder">
+        这里只放结构占位，没有编任何数据。<br>
+        阶段 4 会把库存查询、领用发料、采购入库等页面按数据库视图 / 存储过程接上。
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ① 登录页 -->
+<section class="gate" id="gate">
+  <div class="gate-top">
+    <div><span class="clock" id="clock">--:--:--</span><span class="sep">/</span><span id="dateStr">----.--.--</span></div>
+    <div id="region">LOCATING…</div>
+  </div>
+
+  <div class="gate-main">
+    <div class="gate-left">
+      <div class="title-line">
+        <span class="text">PARTS MANAGEMENT</span>
+        <span class="reveal-block orange"></span>
+        <span class="reveal-block white"></span>
+      </div>
+      <div class="title-line">
+        <span class="text">DATABASE SYSTEM</span>
+        <span class="reveal-block orange"></span>
+        <span class="reveal-block white"></span>
+      </div>
+      <p class="subtitle">零件管理系统数据库 · 课程设计</p>
+    </div>
+
+    <form class="login-card" id="loginForm" autocomplete="off">
+      <div class="card-title"><b>用户登录</b> / SIGN IN</div>
+      <label class="field"><span>账号 USERNAME</span><input id="username" type="text" value="admin" placeholder="请输入账号" /></label>
+      <label class="field"><span>密码 PASSWORD</span><input id="password" type="password" value="123456" placeholder="请输入密码" /></label>
+      <button class="login-btn" id="loginBtn" type="submit">登 录</button>
+      <div class="err" id="errMsg"></div>
+      <p class="tip">演示账号 admin / 123456</p>
+    </form>
+  </div>
+
+  <div class="gate-foot">PARTS DB · MySQL 8.0 / Flask / 原生 JS</div>
+</section>
+
+<!-- ② 橙色擦除层（擦入 + 擦出共用） -->
+<div class="wipe" id="wipe">
+  <div class="loader">
+    <div class="sq-row" id="sqRow"><!-- 5 个小黑方块由 JS 生成 --></div>
+    <div class="loading-text" id="loadingText">LOADING</div>
+  </div>
+</div>
+
+<div class="hint" id="hint">按 R 重播 · ?auto=1 自动演示</div>
+
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/SplitText.min.js"></script>
+<script>
+if (window.SplitText) gsap.registerPlugin(SplitText);
+
+/* GSAP 加载失败（断网 / CDN 不通）时的兜底：不做动画，但保证能登录进系统 */
+const HAS_GSAP = !!window.gsap;
+if (!HAS_GSAP) document.documentElement.classList.add('no-gsap');
+
+/* ============ 顶部真实时间 / 地区（不是写死的装饰文字） ============ */
+const WEEK = ['SUN','MON','TUE','WED','THU','FRI','SAT'];
+function tick() {
+  const d = new Date();
+  const p = n => String(n).padStart(2, '0');
+  document.getElementById('clock').textContent = `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+  document.getElementById('dateStr').textContent =
+    `${d.getFullYear()}.${p(d.getMonth() + 1)}.${p(d.getDate())} ${WEEK[d.getDay()]}`;
+}
+tick(); setInterval(tick, 1000);
+
+(function region() {
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Shanghai';
+  const off = -new Date().getTimezoneOffset() / 60;
+  document.getElementById('region').textContent =
+    tz.toUpperCase() + ' · UTC' + (off >= 0 ? '+' : '') + off;
+})();
+
+/* ============ 拆字（SplitText 优先，失败降级） ============ */
+function splitChars(el) {
+  if (window.SplitText) return new SplitText(el, { type: 'chars' }).chars;
+  const t = el.textContent; el.textContent = '';
+  return [...t].map(c => {
+    const s = document.createElement('span');
+    s.className = 'char'; s.textContent = c === ' ' ? ' ' : c;
+    el.appendChild(s); return s;
+  });
+}
+
+/* ============ 元素与状态 ============ */
+const gate    = document.getElementById('gate');
+const app     = document.getElementById('app');
+const wipeEl  = document.getElementById('wipe');
+const hint    = document.getElementById('hint');
+const wipe    = { v: 90 };                      // 90 = 全透明，0 = 橙色铺满
+const applyWipe = () => wipeEl.style.setProperty('--wipe', wipe.v.toFixed(3) + 'deg');
+
+const qs = new URLSearchParams(location.search);
+const AUTO = qs.get('auto') === '1';            // 自动演示：不等点击直接登录
+const FREEZE = qs.has('freeze') ? parseFloat(qs.get('freeze')) : null;
+// 默认就播动画；只有显式 ?noanim=1 才关闭。
+// 注意：不要再根据系统 prefers-reduced-motion 自动关闭 ——
+// 之前就是它让"点登录后直接跳到业务页"，看起来像没播动画。
+const NOANIM = qs.get('noanim') === '1';
+
+let tlIntro = null;      // 第一幕：黑底入场
+let tlTrans = null;      // 第二幕：点登录后的橙幕转场
+let loadChars = [];
+const LOADING_EL = document.getElementById('loadingText');
+const LOADING_RAW = LOADING_EL.textContent;
+
+/* ---- 加载指示器：5 个小黑方块，靠"复制"自己递进排列 ---- */
+const SQ_COUNT = 5, SQ_SIZE = 16, SQ_GAP = 10;
+const sqRow = document.getElementById('sqRow');
+const squares = [];
+for (let i = 0; i < SQ_COUNT; i++) {
+  const d = document.createElement('div');
+  d.className = 'sq';
+  d.style.left = (i * (SQ_SIZE + SQ_GAP)) + 'px';   // 最终位置（水平一排）
+  sqRow.appendChild(d);
+  squares.push(d);
+}
+
+function resetState() {
+  /* ---- 复位 ---- */
+  gate.style.display = 'flex';
+  wipeEl.style.display = 'none';
+  wipe.v = 90; applyWipe();
+  gsap.set(app, { opacity: 0 });
+  gsap.set('.gate-top', { opacity: 0, y: -16 });
+  gsap.set('.gate-foot', { opacity: 0 });
+  gsap.set('.reveal-block', { scaleX: 0, transformOrigin: 'left center' });
+  gsap.set('.title-line .text', { opacity: 0 });
+  gsap.set('.subtitle', { opacity: 0, y: 14 });
+  gsap.set('.login-card', { opacity: 0, y: 30 });
+  gsap.set('.card-title, .field, .login-btn, .tip', { opacity: 0, y: 16 });
+  gsap.set(['.sq-row', '#loadingText'], { opacity: 1, y: 0 });
+  gsap.set('.sq-row', { scale: 1 });
+  // 方块初始全部隐藏（否则一转橙幕就先出现一条黑条）
+  gsap.set(squares, { opacity: 0, scale: .35, rotate: 90, x: 0, y: SQ_SIZE });
+  gsap.set('.app-top', { opacity: 0, y: -30 });
+  gsap.set('.stat-card', { opacity: 0, y: 24 });
+  gsap.set('.side li', { opacity: 0, x: -12 });
+  gsap.set(hint, { opacity: 0 });
+  document.getElementById('errMsg').textContent = '';
+  if (btn) { btn.disabled = false; btn.textContent = '登 录'; }
+
+  // 复位后再拆字，避免重复 SplitText 导致嵌套 span
+  LOADING_EL.textContent = LOADING_RAW;
+  loadChars = splitChars(LOADING_EL);
+  gsap.set(loadChars, { opacity: 0, y: 6 });
+}
+
+function playIntro() {
+  if (tlIntro) tlIntro.kill();
+  if (tlTrans) { tlTrans.kill(); tlTrans = null; }
+  resetState();
+
+  tlIntro = gsap.timeline({ defaults: { ease: 'power2.out' } });
+
+  /* ================= 第一幕：黑底入场（登录页） ================= */
+  tlIntro.to('.gate-top', { opacity: 1, y: 0, duration: .6, ease: 'power3.out' })
+    .addLabel('titles', '-=0.2');
+
+  // 两行大标题：白/橙滑块先盖住，再把 origin 切到右侧缩回
+  // 节奏说明：每行"盖住 0.45s → 停一拍 → 缩回 0.55s"，两行错开 0.22s
+  document.querySelectorAll('.title-line').forEach((line, i) => {
+    const off = i * 0.22;
+    const text = line.querySelector('.text');
+    tlIntro.to([line.querySelector('.orange'), line.querySelector('.white')], {
+      scaleX: 1, duration: .45, stagger: .08, ease: 'power3.in'
+    }, 'titles+=' + off);
+    tlIntro.set(text, { opacity: 1, immediateRender: false }, 'titles+=' + (off + 0.53));
+    tlIntro.to([line.querySelector('.white'), line.querySelector('.orange')], {
+      scaleX: 0, transformOrigin: 'right center',
+      duration: .55, stagger: .08, ease: 'power3.out'
+    }, 'titles+=' + (off + 0.53));
+  });
+
+  // 两行都揭示完，留一拍再出副标题
+  tlIntro.to('.subtitle', { opacity: 1, y: 0, duration: .6 }, '+=0.25')
+    .to('.gate-foot', { opacity: 1, duration: .6 }, '<')
+    /* 登录面板（原人像位）浮起，字段级联 */
+    .to('.login-card', { opacity: 1, y: 0, duration: .7, ease: 'power3.out' }, '-=0.45')
+    .to(['.card-title', '.field', '.login-btn', '.tip'], {
+      opacity: 1, y: 0, duration: .45, stagger: .08
+    }, '-=0.35')
+    .to(hint, { opacity: 1, duration: .4 }, '-=0.2');
+
+  // 自动演示模式（?auto=1）：入场播完自动提交登录
+  tlIntro.eventCallback('onComplete', () => { if (AUTO) doLogin(); });
+
+  return tlIntro;
+}
+
+/* =====================================================================
+   第二幕：点「登录」之后才创建并播放的转场时间线
+   独立成一条 timeline，不再用 addPause + resume —— 那样会踩"恢复后
+   直接追到末尾"的坑（后台标签页 / ticker 追帧 / 减少动效），
+   表现出来就是"点了登录但动画一闪而过 = 没播"。
+   ===================================================================== */
+function playTransition() {
+  if (tlTrans) tlTrans.kill();
+  tlTrans = gsap.timeline({ defaults: { ease: 'power2.out' } });
+
+  /* 节奏总表（≈4.0s）：
+     0.00–0.85 橙幕擦入 | 0.95–2.05 方块逐个递进 | 2.05 整排呼吸
+     1.95–2.65 LOADING 文字 | 2.85–3.15 内容淡出 | 3.15–4.00 橙幕擦出
+     3.35 起业务页入场（与擦出重叠）                                        */
+
+  /* ① 橙幕擦入（90° → 0°） */
+  tlTrans.set(wipeEl, { display: 'flex' })
+    .to(hint, { opacity: 0, duration: .25 }, 0)
+    .to(wipe, { v: 0, duration: .85, ease: 'power2.inOut', onUpdate: applyWipe })
+    .to({}, { duration: 0.1 });
+
+  /* ② 小黑方块：从上一个的右下角"复制"出来 → 旋转 → 归位，逐个递进
+        起点 x=-10px（前一个的右边）、y=+16px（前一个的下边） */
+  const t0 = 0.95;
+  tlTrans.to(squares[0], {
+    opacity: 1, scale: 1, rotate: 0, y: 0,
+    duration: .42, ease: 'back.out(2)'
+  }, t0);
+
+  for (let i = 1; i < squares.length; i++) {
+    tlTrans.fromTo(squares[i],
+      { opacity: 0, scale: .35, rotate: 90, x: -SQ_GAP, y: SQ_SIZE },
+      { opacity: 1, scale: 1, rotate: 0, x: 0, y: 0,
+        duration: .42, ease: 'back.out(1.7)' },
+      t0 + i * 0.17);
+  }
+
+  /* 方块到齐后整排呼吸一下 */
+  tlTrans.to('.sq-row', {
+    scale: 1.08, duration: .2, yoyo: true, repeat: 1, ease: 'sine.inOut'
+  }, 2.05);
+
+  /* ③ LOADING 字符逐个淡入（与最后一颗方块重叠）→ 短停 → 淡出 */
+  tlTrans.to(loadChars, { opacity: 1, y: 0, duration: .35, stagger: .05, ease: 'power2.out' }, 1.95)
+    .to({}, { duration: 0.2 }, 2.65)
+    .set(gate, { display: 'none' }, 2.85)      // 橙色已满，底下换掉
+    .to(['.sq-row', '#loadingText'], { opacity: 0, y: -8, duration: .3, ease: 'power2.in' }, 2.85)
+
+  /* ④ 橙幕此刻铺满整屏 —— 直接跳业务页。
+        业务页 app.html 自带同一张橙幕（0deg 起步），第一帧就是橙色，
+        所以这次跳转看不到任何白闪 / 黑闪，也无缝接上了后面的"橙色退回右上角"。 */
+    .call(() => {
+      const u = document.getElementById('whoName').textContent || 'admin';
+      location.href = 'app.html?u=' + encodeURIComponent(u) + '&role=admin';
+    }, null, 3.20);
+
+  return tlTrans;
+}
+
+/* ============ 登录交互：校验通过才放行时间线 ============ */
+const form = document.getElementById('loginForm');
+const btn  = document.getElementById('loginBtn');
+
+form.addEventListener('submit', e => {
+  e.preventDefault();
+  const u = document.getElementById('username').value.trim();
+  const p = document.getElementById('password').value;
+  const err = document.getElementById('errMsg');
+
+  if (!u || !p) {
+    err.textContent = '请输入账号和密码';
+    if (HAS_GSAP) gsap.fromTo('.login-card', { x: -7 }, { x: 0, duration: .45, ease: 'elastic.out(1,0.35)' });
+    return;
+  }
+  if (u !== 'admin' || p !== '123456') {
+    err.textContent = '账号或密码错误（演示账号 admin / 123456）';
+    if (HAS_GSAP) gsap.fromTo('.login-card', { x: 7 }, { x: 0, duration: .45, ease: 'elastic.out(1,0.35)' });
+    return;
+  }
+
+  err.textContent = '';
+  document.getElementById('whoName').textContent = u;
+
+  // 无 GSAP：直接进业务页，不放转场动画
+  if (!HAS_GSAP) {
+    gate.style.display = 'none';
+    app.style.opacity = 1;
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = '验证中…';
+
+  if (NOANIM) {                    // 明确关掉动效：直接进业务页
+    gate.style.display = 'none';
+    app.style.opacity = 1;
+    btn.disabled = false;
+    return;
+  }
+
+  // 模拟一次后端校验，然后播放转场时间线
+  setTimeout(() => {
+    btn.textContent = '登 录';
+    btn.disabled = false;
+    playTransition();
+  }, 500);
+});
+
+/* 自动演示 / 代码触发登录用 */
+function doLogin() {
+  document.getElementById('username').value = 'admin';
+  document.getElementById('password').value = '123456';
+  document.getElementById('loginForm').dispatchEvent(new Event('submit', { cancelable: true }));
+}
+
+document.getElementById('logoutBtn').addEventListener('click', () => {
+  if (HAS_GSAP) playIntro(); else location.reload();
+});
+
+/* ============ 启动 / 重播 / 调试 ============ */
+if (!HAS_GSAP) {
+  // 静态登录页：CSS 的 .no-gsap 已把所有元素显示出来
+} else if (FREEZE !== null) {
+  const t = playIntro();
+  t.pause();
+  t.seek(FREEZE, false);       // false = 不抑制回调，否则 onUpdate 不执行
+} else if (NOANIM) {
+  document.documentElement.classList.add('no-anim');
+} else {
+  playIntro();
+}
+
+window.addEventListener('keydown', e => {
+  if (HAS_GSAP && e.key.toLowerCase() === 'r') playIntro();
+});
+</script>
+</body>
+</html>

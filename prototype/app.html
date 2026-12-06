@@ -1,0 +1,1411 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>零件管理系统 · 业务台</title>
+<style>
+  /* ==========================================================================
+     零件管理系统 · 业务台
+     - 底色、配色、字体与登录页完全一致（#0f0f0f / #ff6a00）
+     - 右上角 MENU：液态玻璃圆盘，点击后炸开成 6 个玻璃小圆（业务模块）
+     - 业务面板：从屏幕正中弹出，弹性放大铺满（留 padding），层级在背景之上
+     ========================================================================== */
+
+  :root{
+    --orange:#ff6a00;
+    --ink:#0f0f0f;
+    --panel:#141312;
+    --line:#262421;
+    --line-2:#1c1b18;
+    --fg:#f2efe9;
+    --dim:#8a857c;
+    --dim-2:#5f5a51;
+    --ok:#3ddc84;
+    --warn:#ffb020;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    background:var(--ink); color:var(--fg);
+    font-family:"Helvetica Neue",-apple-system,Arial,"PingFang SC","Microsoft YaHei",sans-serif;
+    overflow:hidden; -webkit-font-smoothing:antialiased;
+  }
+  ::-webkit-scrollbar{width:8px;height:8px}
+  ::-webkit-scrollbar-thumb{background:#2a2723;border-radius:8px}
+  ::-webkit-scrollbar-track{background:transparent}
+
+  /* ============================================================
+     0. 开场橙幕：接住登录页最后那一帧"橙色铺满"
+     ============================================================ */
+  @property --wipe { syntax:'<angle>'; inherits:false; initial-value:0deg; }
+  .veil{
+    position:fixed; inset:0; z-index:2000; background:var(--orange);
+    --wipe:0deg; pointer-events:none;
+    -webkit-mask:conic-gradient(from 270deg at 100% 100%, #0000 0deg var(--wipe), #000 var(--wipe) 360deg);
+            mask:conic-gradient(from 270deg at 100% 100%, #0000 0deg var(--wipe), #000 var(--wipe) 360deg);
+  }
+
+  /* ============================================================
+     1. 顶栏：左 = 系统名；右 = MENU 玻璃按钮
+     ============================================================ */
+  .topbar{
+    position:fixed; left:0; right:0; top:0; height:74px; z-index:300;
+    display:flex; align-items:center; justify-content:space-between;
+    padding:0 30px 0 34px; pointer-events:none;
+  }
+  .topbar > *{pointer-events:auto}
+
+  .brand{display:flex; align-items:baseline; gap:11px; opacity:0}
+  .brand .dot{
+    width:7px; height:7px; background:var(--orange); display:inline-block;
+    border-radius:2px; transform:translateY(-2px);
+  }
+  .brand .cn{
+    font-size:17px; font-weight:800; letter-spacing:.1em; color:var(--fg);
+  }
+  .brand .en{
+    font-size:10px; letter-spacing:.34em; color:var(--orange); font-weight:600;
+  }
+  .brand .sep{color:#3a352e; font-size:11px; letter-spacing:0}
+
+  /* ---- 右上角扇形描边：圆心 = 屏幕右上角顶点，只露出 1/4 圆弧 ---- */
+  .corner-arc{
+    position:fixed; top:0; right:0; width:500px; height:500px;
+    z-index:280; pointer-events:none; overflow:hidden;
+  }
+  .corner-arc svg{display:block; width:100%; height:100%}
+  /* 扇形内一点点暖色底，让"顶点在右上角"更明确 */
+  .corner-tint{
+    position:fixed; top:0; right:0; width:470px; height:470px; z-index:279;
+    pointer-events:none;
+    background:radial-gradient(circle 470px at 100% 0, rgba(255,106,0,.055), rgba(255,106,0,0) 62%);
+    opacity:0; transition:opacity .6s;
+  }
+  body.nav-open .corner-tint{opacity:1}
+
+  /* ============================================================
+     2. 导航层（液态玻璃）：goo 滤镜本体 + 不受滤镜影响的图标层
+     ============================================================ */
+  .nav-layer{position:fixed; inset:0; z-index:400; pointer-events:none}
+  .nav-layer.on{pointer-events:none}      /* 只有具体元素可点 */
+
+  /* 遮罩：点空白处收起 */
+  .nav-scrim{
+    position:fixed; inset:0; z-index:399;
+    /* opacity 交给 GSAP 的 autoAlpha 管，CSS 只负责命中测试 */
+    background:rgba(7,6,6,.70);
+    backdrop-filter:blur(3px) saturate(.85); -webkit-backdrop-filter:blur(3px) saturate(.85);
+    opacity:0; visibility:hidden; pointer-events:none;
+  }
+  .nav-scrim.on{pointer-events:auto}
+
+  /* 受 goo 过滤的"玻璃液体"层 */
+  .goo-wrap{
+    position:fixed; inset:0; pointer-events:none;
+    filter:url(#goo);
+    will-change:filter;
+  }
+  /* 不受过滤的锐利层（图标 + 文字） */
+  .ico-wrap{position:fixed; inset:0; pointer-events:none}
+
+  /* ---- 中央玻璃圆盘 ----
+     注意：圆盘【不能】放进 goo 滤镜里。goo 靠 alpha 二值化做液面，
+     半透明的玻璃会被整块削成透明。所以圆盘单独一层、放在玻璃球下面。 */
+  .disc{
+    position:absolute; width:104px; height:104px; border-radius:50%;
+    background:
+      radial-gradient(circle at 32% 24%, rgba(255,255,255,.26), rgba(255,255,255,.085) 44%, rgba(255,255,255,.04) 64%, rgba(255,255,255,.11) 100%),
+      radial-gradient(circle at 70% 82%, rgba(255,106,0,.10), rgba(255,106,0,0) 58%),
+      rgba(22,20,19,.72);
+    -webkit-backdrop-filter:blur(10px) saturate(1.25);
+            backdrop-filter:blur(10px) saturate(1.25);
+    box-shadow:
+      inset 0 0 0 1px rgba(255,255,255,.28),
+      inset 0 14px 26px rgba(255,255,255,.14),
+      inset 0 -18px 32px rgba(0,0,0,.55),
+      0 24px 60px -20px rgba(0,0,0,.8);
+    will-change:transform;
+  }
+  /* 左上角镜面高光：让圆盘读起来像玻璃而不是"深色球" */
+  .disc::before{
+    content:''; position:absolute; inset:5%; border-radius:50%;
+    background:radial-gradient(circle at 32% 18%, rgba(255,255,255,.62), rgba(255,255,255,.05) 22%, rgba(255,255,255,0) 40%);
+    opacity:.34; pointer-events:none;
+  }
+
+  /* ---- 业务玻璃小圆 ---- */
+  .blob{
+    position:absolute; width:56px; height:56px; border-radius:50%;
+    overflow:hidden; background:#171512; will-change:transform;
+  }
+  /* 无权限模块：去色压暗，和可用的球一眼能分开 */
+  .blob.locked{ filter:grayscale(.82) brightness(.58) }
+  .blob::before{
+    content:''; position:absolute; inset:-30%;
+    background:conic-gradient(from 0deg,
+      var(--c1) 0deg, var(--c2) 58deg, var(--c1) 132deg,
+      var(--c3) 196deg, var(--c1) 268deg, var(--c2) 322deg, var(--c1) 360deg);
+    filter:blur(8px) saturate(1.55);
+    animation:swirl 18s linear infinite;
+  }
+  .blob::after{
+    content:''; position:absolute; inset:0;
+    background:
+      radial-gradient(circle at 30% 24%, rgba(255,255,255,.62), rgba(255,255,255,0) 44%),
+      radial-gradient(circle at 74% 82%, rgba(0,0,0,.42), rgba(0,0,0,0) 58%);
+  }
+  @keyframes swirl{ to{ transform:rotate(360deg) } }
+
+  /* ---- 圆盘上的文字 ---- */
+  .disc-txt{
+    position:absolute; width:104px; height:104px; border-radius:50%;
+    display:flex; align-items:center; justify-content:center; text-align:center;
+    pointer-events:none;
+  }
+  .disc-word{
+    font-size:10.5px; font-weight:700; letter-spacing:.30em; text-indent:.30em;
+    color:rgba(255,255,255,.80); text-shadow:0 1px 10px rgba(0,0,0,.6);
+  }
+  .disc-label{
+    position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
+    font-size:15px; font-weight:700; letter-spacing:.06em;
+    color:#fff; opacity:0; text-shadow:0 2px 18px rgba(0,0,0,.75);
+    width:148px; text-align:center;
+  }
+  .disc-label small{display:block; font-size:8.5px; letter-spacing:.26em; font-weight:600;
+    color:rgba(255,255,255,.55); margin-top:5px}
+  /* 展开后、还没悬停时圆盘里的提示 */
+  .disc-hint{
+    position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
+    width:130px; text-align:center; opacity:0;
+    font-size:9px; letter-spacing:.22em; color:rgba(255,255,255,.42);
+    line-height:1.9; pointer-events:none;
+  }
+  .disc-hint b{display:block; color:rgba(255,255,255,.62); font-weight:600; letter-spacing:.24em}
+
+  /* ---- 圆盘的描边：白色细环 + 一段缓慢旋转的橙色弧 ---- */
+  .disc-ring{
+    position:absolute; width:104px; height:104px; border-radius:50%;
+    pointer-events:none; box-shadow:inset 0 0 0 1px rgba(255,255,255,.16);
+  }
+  .disc-ring::before{
+    content:''; position:absolute; inset:-1px; border-radius:50%; padding:1.5px;
+    background:conic-gradient(from 190deg, rgba(255,106,0,0) 0deg, var(--orange) 46deg, rgba(255,106,0,0) 118deg);
+    -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite:xor; mask-composite:exclude;
+    animation:ringspin 9s linear infinite;
+  }
+  @keyframes ringspin{ to{ transform:rotate(360deg) } }
+
+  /* ---- 业务圆按钮 ---- */
+  .ico{
+    position:absolute; width:56px; height:56px; border-radius:50%;
+    display:flex; align-items:center; justify-content:center;
+    background:none; border:0; padding:0; cursor:pointer;
+    color:#fff; will-change:transform;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .ico svg{
+    width:23px; height:23px; fill:none; stroke:currentColor;
+    stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round;
+    filter:drop-shadow(0 2px 6px rgba(0,0,0,.45));
+    pointer-events:none;
+  }
+  /* 锁标记：无权限模块 */
+  .ico .lock{
+    position:absolute; right:2px; bottom:2px; width:20px; height:20px;
+    border-radius:50%; background:rgba(12,11,10,.92);
+    box-shadow:0 0 0 1px rgba(255,255,255,.22);
+    display:flex; align-items:center; justify-content:center;
+    opacity:0; transform:scale(.5);
+  }
+  .ico.locked .lock{opacity:1; transform:scale(1)}
+  .ico .lock svg{width:10px; height:10px; stroke-width:2}
+  .ico.locked{ cursor:not-allowed }
+
+  /* ============================================================
+     3. 欢迎页（登录后第一屏）
+     ============================================================ */
+  .welcome{
+    position:fixed; inset:0; z-index:50;
+    display:grid; grid-template-columns:1.25fr .85fr; align-items:center;
+    gap:56px; padding:120px 96px 96px 96px;
+  }
+  .wl-left{min-width:0}
+  .wl-eyebrow{
+    display:flex; align-items:center; gap:10px;
+    font-size:10px; letter-spacing:.34em; color:var(--dim-2);
+    margin-bottom:26px; opacity:0;
+  }
+  .wl-eyebrow i{
+    width:26px; height:1px; background:var(--orange); display:block; font-style:normal;
+  }
+  .wl-title{
+    font-size:clamp(30px,4.4vw,62px); font-weight:800; line-height:1.06;
+    letter-spacing:-.03em; color:var(--fg);
+  }
+  .wl-title .thin{color:var(--dim); font-weight:300}
+  .wl-title .name{color:var(--orange)}
+  .wl-line{
+    width:min(420px,100%); height:1px; background:var(--line); margin:30px 0 26px;
+    transform:scaleX(0); transform-origin:left center;
+  }
+  .wl-role{display:flex; flex-wrap:wrap; align-items:center; gap:10px 14px; opacity:0}
+  .wl-role .tag{
+    font-size:11px; letter-spacing:.16em; color:var(--fg);
+    border:1px solid #35312a; padding:6px 12px; background:#161513;
+  }
+  .wl-role .tag b{color:var(--orange); font-weight:600}
+  .wl-role .note{font-size:11px; color:var(--dim-2); letter-spacing:.06em;
+    flex-basis:100%; margin-top:2px}
+  .wl-hint{
+    margin-top:34px; font-size:12px; color:var(--dim); letter-spacing:.05em;
+    display:flex; align-items:center; gap:10px; opacity:0;
+  }
+  .wl-hint b{color:var(--fg); font-weight:600}
+  .wl-hint .arrow{
+    display:inline-block; width:22px; height:1px; background:var(--orange); position:relative;
+  }
+  .wl-hint .arrow::after{
+    content:''; position:absolute; right:0; top:-2.5px; width:6px; height:6px;
+    border-top:1px solid var(--orange); border-right:1px solid var(--orange);
+    transform:rotate(45deg);
+  }
+
+  /* 右侧权限卡 */
+  .wl-perm{
+    border:1px solid var(--line); background:linear-gradient(180deg,#151413,#121110);
+    padding:24px 24px 18px; opacity:0;
+  }
+  .wl-perm h3{
+    font-size:11px; font-weight:600; letter-spacing:.24em; color:var(--dim);
+    margin-bottom:18px; display:flex; justify-content:space-between; align-items:baseline;
+  }
+  .wl-perm h3 em{font-style:normal; color:var(--dim-2); font-size:9.5px; letter-spacing:.18em}
+  .perm-row{
+    display:flex; align-items:center; gap:12px; padding:10px 0;
+    border-top:1px solid var(--line-2); font-size:12.5px;
+  }
+  .perm-row:first-of-type{border-top:0}
+  .perm-row .bar{
+    width:3px; height:15px; background:var(--orange); border-radius:2px; flex:none;
+  }
+  .perm-row.no .bar{background:#3a352e}
+  .perm-row .nm{flex:1; color:#ded9d1}
+  .perm-row.no .nm{color:#6b665e}
+  .perm-row .en{font-size:9px; letter-spacing:.2em; color:#4d4842}
+  .perm-row .st{font-size:10px; letter-spacing:.14em}
+  .perm-row .st.ok{color:var(--ok)}
+  .perm-row .st.no{color:#7a4a36}
+  .wl-perm .foot{
+    margin-top:16px; padding-top:14px; border-top:1px solid var(--line-2);
+    font-size:10px; color:var(--dim-2); line-height:1.8; letter-spacing:.04em;
+  }
+
+  /* ============================================================
+     4. 业务面板舞台
+     ============================================================ */
+  .stage{position:fixed; inset:0; z-index:100; pointer-events:none}
+  .panel{
+    position:absolute; inset:78px 30px 30px 30px;
+    background:
+      radial-gradient(120% 90% at 100% 0%, rgba(255,106,0,.055), rgba(255,106,0,0) 45%),
+      linear-gradient(180deg,#151413 0%, #101010 100%);
+    border:1px solid var(--line); border-radius:16px;
+    box-shadow:0 40px 120px -30px rgba(0,0,0,.9), inset 0 1px 0 rgba(255,255,255,.045);
+    display:none; flex-direction:column; overflow:hidden;
+    transform-origin:50% 50%; opacity:0; pointer-events:none;
+    will-change:transform,opacity;
+  }
+  .panel.on{pointer-events:auto}
+  /* 面板顶部的一道橙色微光 */
+  .panel::before{
+    content:''; position:absolute; left:0; right:0; top:0; height:1px;
+    background:linear-gradient(90deg, transparent, rgba(255,106,0,.65), transparent);
+  }
+
+  .ph{
+    display:flex; align-items:flex-end; justify-content:space-between; gap:24px;
+    padding:18px 30px 15px; border-bottom:1px solid var(--line-2); flex:none;
+    /* 右上角留给 MENU 圆盘，避免按钮被压住 */
+    padding-right:136px;
+  }
+  .ph h2{font-size:21px; font-weight:700; letter-spacing:.02em}
+  .ph .ph-sub{margin-top:7px; font-size:10px; letter-spacing:.24em; color:var(--dim-2)}
+  .ph-act{display:flex; align-items:center; gap:10px; flex:none}
+  .chip{
+    font-size:10px; letter-spacing:.12em; color:var(--dim);
+    border:1px solid #2c2924; padding:6px 11px; background:#131211;
+  }
+  .chip.hot{border-color:#4a2a10; color:var(--orange); background:#1a1109}
+  .btn{
+    font-size:11px; letter-spacing:.12em; padding:8px 16px; cursor:pointer;
+    background:#1b1917; color:#d8d3cb; border:1px solid #322e28; transition:.16s;
+  }
+  .btn:hover{border-color:#4a443b; color:#fff}
+  .btn.pri{background:var(--orange); color:#fff; border-color:var(--orange)}
+  .btn.pri:hover{filter:brightness(1.12)}
+
+  .pb{flex:1; min-height:0; overflow:auto; padding:18px 30px 20px}
+  /* 内容少的页面：让卡片撑满，别在底部留一大片空白 */
+  .pb.grow{display:flex; flex-direction:column; gap:14px; overflow:hidden}
+  .pb.grow > .card{flex:1; min-height:0; display:flex; flex-direction:column}
+  .pb.grow > .card > .in{flex:1; min-height:0; overflow:auto}
+  .pb.grow > .cols{flex:1; min-height:0; align-items:stretch}
+  .pb.grow > .cols > .card{display:flex; flex-direction:column; min-height:0}
+  .pb.grow > .cols > .card > .in{flex:1; min-height:0; overflow:auto}
+  /* 面板底部信息条：把"铺满整屏"的下沿收住，避免大片空白 */
+  .panel-foot{
+    flex:none; display:flex; justify-content:space-between; align-items:center; gap:16px;
+    padding:9px 30px; border-top:1px solid var(--line-2);
+    font-size:9px; letter-spacing:.18em; color:#4a453f;
+  }
+  .panel-foot span:last-child{color:#5f5a51}
+
+  /* 面板内的通用块 */
+  .kpis{display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin-bottom:20px}
+  .kpi{
+    border:1px solid var(--line-2); background:#161514; padding:14px 16px 13px;
+    position:relative; overflow:hidden;
+  }
+  .kpi::after{
+    content:''; position:absolute; left:0; top:0; width:2px; height:100%;
+    background:var(--orange); opacity:.55;
+  }
+  .kpi.warn::after{background:var(--warn)}
+  .kpi .k{font-size:10px; letter-spacing:.2em; color:var(--dim-2)}
+  .kpi .v{font-size:26px; font-weight:700; margin:9px 0 4px; letter-spacing:-.01em;
+          font-variant-numeric:tabular-nums}
+  .kpi.warn .v{color:var(--warn)}
+  .kpi .n{font-size:10.5px; color:#6b665e; letter-spacing:.03em}
+
+  .cols{display:grid; grid-template-columns:1.55fr 1fr; gap:16px; align-items:start}
+  .cols.even{grid-template-columns:1fr 1fr}
+  .card{border:1px solid #262320; background:#131211; min-width:0}
+  .card > h3{
+    font-size:11px; font-weight:600; letter-spacing:.18em; color:var(--dim);
+    padding:15px 18px; border-bottom:1px solid var(--line-2);
+    display:flex; justify-content:space-between; align-items:baseline; gap:12px;
+  }
+  .card > h3 small{font-size:9.5px; letter-spacing:.1em; color:#4d4842; font-weight:400}
+  .card .in{padding:8px 8px 10px}
+
+  table.t{width:100%; border-collapse:collapse; font-size:12px}
+  .t th{
+    text-align:left; font-weight:500; color:#6f6a62;
+    font-size:9.5px; letter-spacing:.16em; padding:8px 10px 9px;
+    border-bottom:1px solid var(--line-2); white-space:nowrap;
+  }
+  .t td{
+    padding:7px 10px; border-bottom:1px solid #191816; color:#cfcac2;
+    font-variant-numeric:tabular-nums; white-space:nowrap;
+  }
+  .t tr:last-child td{border-bottom:0}
+  .t tbody tr:hover td{background:#191816}
+  .t .r{text-align:right}
+  .t .m{color:#7e7970}
+  .t .code{font-size:11px; letter-spacing:.04em; color:#a9a49b}
+
+  .st{
+    font-size:9.5px; letter-spacing:.12em; padding:2.5px 8px;
+    border-radius:99px; border:1px solid; white-space:nowrap;
+  }
+  .st.ok{color:#5ce39a; border-color:#1e4632; background:#0e1c15}
+  .st.wait{color:#ffb020; border-color:#4a3410; background:#1a1408}
+  .st.off{color:#8a857c; border-color:#2e2b26; background:#171614}
+
+  /* 待办列表 */
+  .todo{list-style:none}
+  .todo li{
+    display:flex; align-items:center; gap:12px; padding:12px 10px;
+    border-bottom:1px solid #191816; font-size:12px;
+  }
+  .todo li:last-child{border-bottom:0}
+  .todo .no{
+    width:26px; height:26px; flex:none; border-radius:50%;
+    border:1px solid #352f28; display:flex; align-items:center; justify-content:center;
+    font-size:10px; color:var(--orange); background:#1a1209;
+  }
+  .todo .tx{flex:1; min-width:0}
+  .todo .tx b{display:block; font-weight:500; color:#ded9d1; font-size:12px}
+  .todo .tx span{font-size:10px; color:#5f5a51; letter-spacing:.04em}
+
+  /* 基础数据页：左侧标签 */
+  .tabs{display:flex; gap:8px; margin-bottom:16px; flex-wrap:wrap}
+  .tabs .tab{
+    font-size:11px; letter-spacing:.1em; padding:8px 14px; cursor:pointer;
+    border:1px solid #2a2723; color:var(--dim); background:#141312; transition:.16s;
+  }
+  .tabs .tab:hover{color:#ded9d1}
+  .tabs .tab.on{background:#1e1a15; border-color:#4a3418; color:var(--orange)}
+
+  /* 比价 */
+  .cmp{list-style:none; padding:6px 10px 12px}
+  .cmp li{
+    display:flex; align-items:center; gap:12px; padding:13px 6px;
+    border-bottom:1px solid #191816; font-size:12px;
+  }
+  .cmp li:last-child{border-bottom:0}
+  .cmp .sup{flex:1; min-width:0}
+  .cmp .sup b{display:block; font-weight:500; color:#ded9d1}
+  .cmp .sup span{font-size:10px; color:#5f5a51}
+  .cmp .price{font-size:14px; font-weight:600; font-variant-numeric:tabular-nums}
+  .cmp li.best .price{color:var(--ok)}
+  .cmp .badge{
+    font-size:9px; letter-spacing:.14em; color:#5ce39a;
+    border:1px solid #1e4632; background:#0e1c15; padding:2px 7px; border-radius:99px;
+  }
+
+  /* 报表：条形 */
+  .bars{list-style:none; padding:6px 14px 14px}
+  .bars li{padding:6px 0}
+  .bars .lbl{display:flex; justify-content:space-between; font-size:11.5px; margin-bottom:5px}
+  .bars .lbl span:last-child{color:var(--dim); font-variant-numeric:tabular-nums}
+  .bars .track{height:6px; background:#201e1b; border-radius:3px; overflow:hidden}
+  .bars .fill{height:100%; width:0; border-radius:3px;
+    background:linear-gradient(90deg,#ff6a00,#ff9a3d)}
+
+  /* ============================================================
+     5. 权限不足提示
+     ============================================================ */
+  .toast{
+    position:fixed; left:50%; bottom:44px;
+    z-index:900; display:none; align-items:center; gap:14px;
+    background:#1a1613; border:1px solid #4a2a10; border-left:2px solid var(--orange);
+    padding:14px 20px; min-width:320px; opacity:0;
+    box-shadow:0 20px 60px -20px rgba(0,0,0,.9);
+  }
+  .toast.on{display:flex}
+  .toast .ic{
+    width:22px; height:22px; border-radius:50%; flex:none;
+    border:1px solid #5a3a12; display:flex; align-items:center; justify-content:center;
+    color:var(--orange); font-size:12px; font-weight:700;
+  }
+  .toast .tx b{display:block; font-size:12.5px; color:#f0ece5; margin-bottom:3px}
+  .toast .tx span{font-size:11px; color:#8a857c; letter-spacing:.03em}
+
+  /* GSAP / 动效关闭时的兜底 */
+  :is(.no-gsap,.no-anim) .brand,
+  :is(.no-gsap,.no-anim) .wl-eyebrow,
+  :is(.no-gsap,.no-anim) .wl-role,
+  :is(.no-gsap,.no-anim) .wl-hint,
+  :is(.no-gsap,.no-anim) .wl-perm{opacity:1 !important; transform:none !important}
+  :is(.no-gsap,.no-anim) .veil{display:none}
+</style>
+</head>
+<body>
+
+<!-- ================= 开场橙幕（接住登录页） ================= -->
+<div class="veil" id="veil"></div>
+
+<!-- ================= 右上角扇形描边 ================= -->
+<div class="corner-tint" id="cornerTint"></div>
+<div class="corner-arc" aria-hidden="true">
+  <svg viewBox="0 0 500 500" preserveAspectRatio="none">
+    <defs>
+      <linearGradient id="arcGrad" x1="0" y1="1" x2="1" y2="0">
+        <stop offset="0%"  stop-color="#ff6a00" stop-opacity="0"/>
+        <stop offset="42%" stop-color="#ff6a00" stop-opacity=".75"/>
+        <stop offset="100%" stop-color="#ff6a00" stop-opacity="0"/>
+      </linearGradient>
+    </defs>
+    <!-- 圆心正好落在视口右上角 (500,0)，r=300 → 视口内只露出 1/4 圆弧 -->
+    <circle cx="500" cy="0" r="300" fill="none" stroke="url(#arcGrad)" stroke-width="1"/>
+    <circle cx="500" cy="0" r="300" fill="none" stroke="#ff6a00" stroke-opacity=".055" stroke-width="10"/>
+  </svg>
+</div>
+
+<!-- ================= 顶栏 ================= -->
+<header class="topbar">
+  <div class="brand" id="brand">
+    <span class="dot"></span>
+    <span class="cn">零件管理系统</span>
+    <span class="sep">/</span>
+    <span class="en">PARTS DATABASE</span>
+  </div>
+  <!-- MENU 本体在导航层里（需要和玻璃球同一坐标系） -->
+</header>
+
+<!-- ================= 欢迎页 ================= -->
+<div class="welcome" id="welcome">
+  <div class="wl-left">
+    <div class="wl-eyebrow"><i></i>已登录 · AUTHENTICATED</div>
+    <h1 class="wl-title">
+      <span id="wlGreet">欢迎回来</span><br>
+      <span class="name" id="wlName">管理员</span>
+    </h1>
+    <div class="wl-line" id="wlLine"></div>
+    <div class="wl-role" id="wlRole"></div>
+    <div class="wl-hint" id="wlHint">
+      <span class="arrow"></span>
+      点击右上角 <b>MENU</b> 展开业务模块
+    </div>
+  </div>
+
+  <aside class="wl-perm" id="wlPerm">
+    <h3>我的权限 <em>ACCESS MATRIX</em></h3>
+    <div id="wlPermList"></div>
+    <div class="foot" id="wlPermFoot"></div>
+  </aside>
+</div>
+
+<!-- ================= 业务面板 ================= -->
+<main class="stage" id="stage">
+
+  <!-- ① 总览 -->
+  <section class="panel" data-k="dashboard">
+    <div class="ph">
+      <div>
+        <h2>总览</h2>
+        <div class="ph-sub">DASHBOARD · 库存与单据实时概况</div>
+      </div>
+      <div class="ph-act">
+        <span class="chip">v_stock_value / v_part_stock</span>
+        <button class="btn">刷新</button>
+      </div>
+    </div>
+    <div class="pb">
+      <div class="kpis">
+        <div class="kpi"><div class="k">库存总值</div><div class="v">¥1,284,600</div><div class="n">较上月 −2.4%</div></div>
+        <div class="kpi warn"><div class="k">低于安全库存</div><div class="v">7</div><div class="n">种零件需要补货</div></div>
+        <div class="kpi"><div class="k">待审核领用</div><div class="v">3</div><div class="n">最早等待 4 小时</div></div>
+        <div class="kpi"><div class="k">本月消耗</div><div class="v">¥86,240</div><div class="n">较上月 +3.1%</div></div>
+      </div>
+      <div class="cols">
+        <div class="card">
+          <h3>最近库存流水 <small>stock_log · 最新 7 条</small></h3>
+          <div class="in">
+            <table class="t">
+              <thead><tr><th>时间</th><th>零件</th><th>类型</th><th class="r">变动</th><th class="r">结存</th><th>操作人</th></tr></thead>
+              <tbody>
+                <tr><td class="m">12-06 14:20</td><td class="code">BOLT-M8-0001</td><td>领用出库</td><td class="r" style="color:#ff7a5c">−500</td><td class="r">1,800</td><td class="m">张伟</td></tr>
+                <tr><td class="m">12-06 11:05</td><td class="code">BEA-6204-0012</td><td>采购入库</td><td class="r" style="color:#5ce39a">+200</td><td class="r">640</td><td class="m">李静</td></tr>
+                <tr><td class="m">12-06 09:48</td><td class="code">BOLT-M8-0001</td><td>采购入库</td><td class="r" style="color:#5ce39a">+2,000</td><td class="r">2,300</td><td class="m">李静</td></tr>
+                <tr><td class="m">12-05 17:32</td><td class="code">SEAL-O-0031</td><td>盘点调整</td><td class="r" style="color:#ff7a5c">−12</td><td class="r">88</td><td class="m">王强</td></tr>
+                <tr><td class="m">12-05 15:10</td><td class="code">GEAR-45-0007</td><td>领用出库</td><td class="r" style="color:#ff7a5c">−8</td><td class="r">42</td><td class="m">张伟</td></tr>
+                <tr><td class="m">12-05 10:22</td><td class="code">MOTOR-075-0003</td><td>领用出库</td><td class="r" style="color:#ff7a5c">−2</td><td class="r">6</td><td class="m">张伟</td></tr>
+                <tr><td class="m">12-04 16:40</td><td class="code">BEA-6204-0012</td><td>领用出库</td><td class="r" style="color:#ff7a5c">−60</td><td class="r">440</td><td class="m">赵敏</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card">
+          <h3>待办 <small>requisition · 待审核</small></h3>
+          <div class="in">
+            <ul class="todo">
+              <li><span class="no">01</span><span class="tx"><b>REQ-20261206-003</b><span>装配一线 · 张伟 · 3 项 · ¥2,140</span></span><span class="st wait">待审核</span></li>
+              <li><span class="no">02</span><span class="tx"><b>REQ-20261206-002</b><span>机修班 · 赵敏 · 1 项 · ¥680</span></span><span class="st wait">待审核</span></li>
+              <li><span class="no">03</span><span class="tx"><b>REQ-20261205-011</b><span>装配二线 · 孙鹏 · 5 项 · ¥5,320</span></span><span class="st wait">待审核</span></li>
+              <li><span class="no">04</span><span class="tx"><b>PO-20261206-001</b><span>华信紧固件 · 4 项 · ¥12,800</span></span><span class="st off">待到货</span></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="cols even" style="margin-top:16px">
+        <div class="card">
+          <h3>库存预警 <small>v_part_stock · below_safety = 1</small></h3>
+          <div class="in">
+            <table class="t">
+              <thead><tr><th>零件</th><th>名称</th><th class="r">当前</th><th class="r">安全线</th><th class="r">缺口</th></tr></thead>
+              <tbody>
+                <tr><td class="code">MOTOR-075-0003</td><td>三相异步电机</td><td class="r">6</td><td class="r">4</td><td class="r" style="color:#ffb020">−2</td></tr>
+                <tr><td class="code">SEAL-O-0031</td><td>O 型密封圈 Φ32</td><td class="r">88</td><td class="r">200</td><td class="r" style="color:#ffb020">−112</td></tr>
+                <tr><td class="code">BEAR-6308-0004</td><td>深沟球轴承 6308</td><td class="r">14</td><td class="r">60</td><td class="r" style="color:#ffb020">−46</td></tr>
+                <tr><td class="code">BELT-A-0021</td><td>同步带 A 型</td><td class="r">9</td><td class="r">25</td><td class="r" style="color:#ffb020">−16</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card">
+          <h3>本月消耗 Top <small>v_consumption_monthly · 2026-12</small></h3>
+          <ul class="bars">
+            <li><div class="lbl"><span>六角螺栓 M8×30</span><span>12,400 个</span></div><div class="track"><div class="fill" data-w="92"></div></div></li>
+            <li><div class="lbl"><span>六角螺母 M8</span><span>11,800 个</span></div><div class="track"><div class="fill" data-w="87"></div></div></li>
+            <li><div class="lbl"><span>平垫圈 M8</span><span>9,600 个</span></div><div class="track"><div class="fill" data-w="71"></div></div></li>
+            <li><div class="lbl"><span>O 型密封圈 Φ32</span><span>1,240 个</span></div><div class="track"><div class="fill" data-w="24"></div></div></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ② 基础数据 -->
+  <section class="panel" data-k="master">
+    <div class="ph">
+      <div>
+        <h2>基础数据</h2>
+        <div class="ph-sub">MASTER DATA · 仓库 / 类别 / 零件 / 供应商 / 供应价 / BOM</div>
+      </div>
+      <div class="ph-act">
+        <span class="chip">part · 12,480 条</span>
+        <button class="btn pri">新增零件</button>
+      </div>
+    </div>
+    <div class="pb grow">
+      <div class="tabs">
+        <div class="tab on">零件 <span style="opacity:.5">12,480</span></div>
+        <div class="tab">仓库 <span style="opacity:.5">3</span></div>
+        <div class="tab">类别 <span style="opacity:.5">14</span></div>
+        <div class="tab">供应商 <span style="opacity:.5">26</span></div>
+        <div class="tab">供应价 <span style="opacity:.5">318</span></div>
+        <div class="tab">BOM <span style="opacity:.5">47</span></div>
+      </div>
+      <div class="card">
+        <h3>零件主数据 <small>part · 按类别筛选</small></h3>
+        <div class="in">
+          <table class="t">
+            <thead><tr><th>零件编码</th><th>名称</th><th>规格</th><th>单位</th><th class="r">安全库存</th><th class="r">参考单价</th><th>状态</th></tr></thead>
+            <tbody>
+              <tr><td class="code">BOLT-M8-0001</td><td>六角螺栓</td><td class="m">M8×30 GB/T5783</td><td class="m">个</td><td class="r">500</td><td class="r">¥0.42</td><td><span class="st ok">启用</span></td></tr>
+              <tr><td class="code">BOLT-M10-0002</td><td>六角螺栓</td><td class="m">M10×40 GB/T5783</td><td class="m">个</td><td class="r">400</td><td class="r">¥0.68</td><td><span class="st ok">启用</span></td></tr>
+              <tr><td class="code">NUT-M8-0009</td><td>六角螺母</td><td class="m">M8 GB/T6170</td><td class="m">个</td><td class="r">500</td><td class="r">¥0.21</td><td><span class="st ok">启用</span></td></tr>
+              <tr><td class="code">BEA-6204-0012</td><td>深沟球轴承</td><td class="m">6204-2RS 20×47×14</td><td class="m">套</td><td class="r">120</td><td class="r">¥18.50</td><td><span class="st ok">启用</span></td></tr>
+              <tr><td class="code">SEAL-O-0031</td><td>O 型密封圈</td><td class="m">Φ32×3.5 NBR</td><td class="m">个</td><td class="r">200</td><td class="r">¥1.20</td><td><span class="st ok">启用</span></td></tr>
+              <tr><td class="code">GEAR-45-0007</td><td>直齿轮</td><td class="m">m2 z45 45#钢</td><td class="m">件</td><td class="r">20</td><td class="r">¥86.00</td><td><span class="st ok">启用</span></td></tr>
+              <tr><td class="code">MOTOR-075-0003</td><td>三相异步电机</td><td class="m">YE3-90S-4 0.75kW</td><td class="m">台</td><td class="r">4</td><td class="r">¥620.00</td><td><span class="st wait">停用</span></td></tr>
+              <tr><td class="code">WASH-M8-0021</td><td>平垫圈</td><td class="m">M8 GB/T97.1</td><td class="m">个</td><td class="r">600</td><td class="r">¥0.09</td><td><span class="st ok">启用</span></td></tr>
+              <tr><td class="code">SPRING-0012</td><td>压缩弹簧</td><td class="m">Φ12×45 65Mn</td><td class="m">个</td><td class="r">150</td><td class="r">¥2.30</td><td><span class="st ok">启用</span></td></tr>
+              <tr><td class="code">OILSEAL-0021</td><td>骨架油封</td><td class="m">TC 25×40×7</td><td class="m">个</td><td class="r">180</td><td class="r">¥3.60</td><td><span class="st ok">启用</span></td></tr>
+              <tr><td class="code">COUPL-0015</td><td>梅花联轴器</td><td class="m">D30-38 铝合金</td><td class="m">套</td><td class="r">16</td><td class="r">¥128.00</td><td><span class="st ok">启用</span></td></tr>
+              <tr><td class="code">PIN-0033</td><td>圆柱销</td><td class="m">Φ8×40 GB/T119</td><td class="m">个</td><td class="r">320</td><td class="r">¥0.55</td><td><span class="st ok">启用</span></td></tr>
+              <tr><td class="code">HOSE-0018</td><td>液压油管</td><td class="m">DN10 L=800</td><td class="m">根</td><td class="r">24</td><td class="r">¥46.00</td><td><span class="st ok">启用</span></td></tr>
+              <tr><td class="code">CHAIN-0009</td><td>滚子链</td><td class="m">08B-1 节距12.7</td><td class="m">米</td><td class="r">30</td><td class="r">¥12.80</td><td><span class="st ok">启用</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ③ 采购 -->
+  <section class="panel" data-k="purchase">
+    <div class="ph">
+      <div>
+        <h2>采购</h2>
+        <div class="ph-sub">PURCHASE · 比价 / 下单 / 到货入库</div>
+      </div>
+      <div class="ph-act">
+        <span class="chip hot">3 张待到货</span>
+        <button class="btn">比价</button>
+        <button class="btn pri">新建采购单</button>
+      </div>
+    </div>
+    <div class="pb">
+      <div class="cols">
+        <div class="card">
+          <h3>采购单 <small>purchase_order</small></h3>
+          <div class="in">
+            <table class="t">
+              <thead><tr><th>单号</th><th>供应商</th><th class="r">金额</th><th class="r">已收/订购</th><th>状态</th></tr></thead>
+              <tbody>
+                <tr><td class="code">PO-20261206-001</td><td>华信紧固件</td><td class="r">¥12,800</td><td class="r">0 / 6,400</td><td><span class="st wait">待到货</span></td></tr>
+                <tr><td class="code">PO-20261205-004</td><td>恒力轴承</td><td class="r">¥9,250</td><td class="r">200 / 500</td><td><span class="st wait">部分到货</span></td></tr>
+                <tr><td class="code">PO-20261204-002</td><td>精工传动</td><td class="r">¥24,600</td><td class="r">60 / 60</td><td><span class="st ok">已完成</span></td></tr>
+                <tr><td class="code">PO-20261203-007</td><td>宏达密封</td><td class="r">¥3,180</td><td class="r">800 / 800</td><td><span class="st ok">已完成</span></td></tr>
+                <tr><td class="code">PO-20261202-001</td><td>华中电机</td><td class="r">¥6,200</td><td class="r">10 / 10</td><td><span class="st ok">已完成</span></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card">
+          <h3>比价 <small>supply · 六角螺栓 M8×30</small></h3>
+          <ul class="cmp">
+            <li class="best">
+              <span class="sup"><b>华信紧固件</b><span>供货周期 3 天 · 起订 1,000</span></span>
+              <span class="badge">最优</span>
+              <span class="price">¥0.38</span>
+            </li>
+            <li>
+              <span class="sup"><b>无锡标准件</b><span>供货周期 2 天 · 起订 500</span></span>
+              <span class="price">¥0.42</span>
+            </li>
+            <li>
+              <span class="sup"><b>东台五金</b><span>供货周期 5 天 · 起订 2,000</span></span>
+              <span class="price">¥0.44</span>
+            </li>
+          </ul>
+          <div style="padding:0 18px 16px">
+            <button class="btn pri" style="width:100%">按 ¥0.38 下单</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:16px">
+        <h3>到货入库 <small>sp_receive_purchase · PO-20261206-001 华信紧固件</small></h3>
+        <div class="in">
+          <table class="t">
+            <thead><tr><th>零件</th><th>名称</th><th class="r">订购</th><th class="r">已收</th><th class="r">本次实收</th><th class="r">入库仓</th></tr></thead>
+            <tbody>
+              <tr><td class="code">BOLT-M8-0001</td><td>六角螺栓 M8×30</td><td class="r">6,000</td><td class="r">2,000</td><td class="r"><b style="color:#ffb020">4,000</b></td><td class="m">主仓 A</td></tr>
+              <tr><td class="code">NUT-M8-0009</td><td>六角螺母 M8</td><td class="r">4,000</td><td class="r">0</td><td class="r"><b style="color:#ffb020">4,000</b></td><td class="m">主仓 A</td></tr>
+              <tr><td class="code">WASH-M8-0021</td><td>平垫圈 M8</td><td class="r">8,000</td><td class="r">8,000</td><td class="r"><b style="color:#5f5a51">—</b></td><td class="m">已收完</td></tr>
+            </tbody>
+          </table>
+          <div style="padding:14px 10px 6px;display:flex;gap:10px;align-items:center">
+            <button class="btn pri">确认入库 · 写流水</button>
+            <button class="btn">质检不合格 · 退供应商</button>
+            <span style="font-size:10px;color:#5f5a51;margin-left:auto">
+              入库会在一个事务里同时更新 part_stock 与 stock_log
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ④ 领用 -->
+  <section class="panel" data-k="requisition">
+    <div class="ph">
+      <div>
+        <h2>领用</h2>
+        <div class="ph-sub">REQUISITION · 申请 / 审核 / 发料扣账</div>
+      </div>
+      <div class="ph-act">
+        <span class="chip hot">3 张待审核</span>
+        <button class="btn pri">新建领用单</button>
+      </div>
+    </div>
+    <div class="pb grow">
+      <div class="cols">
+        <div class="card">
+          <h3>领用单 <small>requisition</small></h3>
+          <div class="in">
+            <table class="t">
+              <thead><tr><th>单号</th><th>工单/设备</th><th>申请人</th><th class="r">金额</th><th>状态</th></tr></thead>
+              <tbody>
+                <tr><td class="code">REQ-20261206-003</td><td class="m">WO-2451</td><td>张伟</td><td class="r">¥2,140</td><td><span class="st wait">待审核</span></td></tr>
+                <tr><td class="code">REQ-20261206-002</td><td class="m">EQ-0032</td><td>赵敏</td><td class="r">¥680</td><td><span class="st wait">待审核</span></td></tr>
+                <tr><td class="code">REQ-20261205-011</td><td class="m">WO-2449</td><td>孙鹏</td><td class="r">¥5,320</td><td><span class="st wait">待审核</span></td></tr>
+                <tr><td class="code">REQ-20261205-008</td><td class="m">WO-2447</td><td>张伟</td><td class="r">¥1,260</td><td><span class="st ok">已发料</span></td></tr>
+                <tr><td class="code">REQ-20261204-006</td><td class="m">EQ-0018</td><td>赵敏</td><td class="r">¥420</td><td><span class="st ok">已发料</span></td></tr>
+                <tr><td class="code">REQ-20261203-002</td><td class="m">WO-2440</td><td>孙鹏</td><td class="r">¥980</td><td><span class="st off">已冲销</span></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card">
+          <h3>明细 <small>req_item · REQ-20261206-003</small></h3>
+          <div class="in">
+            <table class="t">
+              <thead><tr><th>零件</th><th class="r">数量</th><th class="r">单价</th><th class="r">金额</th></tr></thead>
+              <tbody>
+                <tr><td class="code">BOLT-M8-0001</td><td class="r">500</td><td class="r">¥0.42</td><td class="r">¥210</td></tr>
+                <tr><td class="code">NUT-M8-0009</td><td class="r">500</td><td class="r">¥0.21</td><td class="r">¥105</td></tr>
+                <tr><td class="code">BEA-6204-0012</td><td class="r">80</td><td class="r">¥18.50</td><td class="r">¥1,480</td></tr>
+                <tr><td class="code">SEAL-O-0031</td><td class="r">60</td><td class="r">¥1.20</td><td class="r">¥72</td></tr>
+              </tbody>
+            </table>
+            <div style="padding:12px 10px 4px;display:flex;gap:8px">
+              <button class="btn pri" style="flex:1">审核通过 · 发料</button>
+              <button class="btn" style="flex:none">驳回</button>
+            </div>
+            <div style="padding:6px 10px 10px;font-size:10px;color:#5f5a51;line-height:1.7">
+              发料将调用 sp_issue_requisition，在同一事务内扣减 part_stock 并写入 stock_log。
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ⑤ 库存 -->
+  <section class="panel" data-k="stock">
+    <div class="ph">
+      <div>
+        <h2>库存</h2>
+        <div class="ph-sub">STOCK · 多仓分布 / 预警 / 盘点</div>
+      </div>
+      <div class="ph-act">
+        <span class="chip hot">7 项低于安全线</span>
+        <button class="btn">盘点</button>
+      </div>
+    </div>
+    <div class="pb grow">
+      <div class="card" style="flex:none;border-color:#4a2a10;background:#1a1209">
+        <div style="padding:13px 18px;display:flex;align-items:center;gap:12px;font-size:12px">
+          <span style="width:6px;height:6px;background:var(--warn);border-radius:50%;flex:none"></span>
+          <span style="flex:1;color:#e8c9a4">MOTOR-075-0003 三相异步电机 当前 6 台，低于安全库存 4 台 → 建议补货</span>
+          <button class="btn" style="padding:5px 12px;font-size:10px">去采购</button>
+        </div>
+      </div>
+      <div class="card">
+        <h3>多仓库存分布 <small>v_part_stock</small></h3>
+        <div class="in">
+          <table class="t">
+            <thead><tr><th>零件</th><th>名称</th><th class="r">主仓 A</th><th class="r">副仓 B</th><th class="r">合计</th><th class="r">安全库存</th><th>状态</th></tr></thead>
+            <tbody>
+              <tr><td class="code">BOLT-M8-0001</td><td>六角螺栓 M8×30</td><td class="r">1,500</td><td class="r">300</td><td class="r"><b>1,800</b></td><td class="r">500</td><td><span class="st ok">充足</span></td></tr>
+              <tr><td class="code">BOLT-M10-0002</td><td>六角螺栓 M10×40</td><td class="r">950</td><td class="r">200</td><td class="r"><b>1,150</b></td><td class="r">400</td><td><span class="st ok">充足</span></td></tr>
+              <tr><td class="code">NUT-M8-0009</td><td>六角螺母 M8</td><td class="r">1,720</td><td class="r">480</td><td class="r"><b>2,200</b></td><td class="r">500</td><td><span class="st ok">充足</span></td></tr>
+              <tr><td class="code">BEA-6204-0012</td><td>深沟球轴承 6204</td><td class="r">440</td><td class="r">200</td><td class="r"><b>640</b></td><td class="r">120</td><td><span class="st ok">充足</span></td></tr>
+              <tr><td class="code">SEAL-O-0031</td><td>O 型密封圈 Φ32</td><td class="r">58</td><td class="r">30</td><td class="r"><b>88</b></td><td class="r">200</td><td><span class="st wait">不足</span></td></tr>
+              <tr><td class="code">GEAR-45-0007</td><td>直齿轮 m2 z45</td><td class="r">31</td><td class="r">11</td><td class="r"><b>42</b></td><td class="r">20</td><td><span class="st ok">充足</span></td></tr>
+              <tr><td class="code">MOTOR-075-0003</td><td>三相异步电机 0.75kW</td><td class="r">4</td><td class="r">2</td><td class="r"><b>6</b></td><td class="r">4</td><td><span class="st wait">不足</span></td></tr>
+              <tr><td class="code">WASH-M8-0021</td><td>平垫圈 M8</td><td class="r">2,300</td><td class="r">800</td><td class="r"><b>3,100</b></td><td class="r">600</td><td><span class="st ok">充足</span></td></tr>
+              <tr><td class="code">BEAR-6308-0004</td><td>深沟球轴承 6308</td><td class="r">10</td><td class="r">4</td><td class="r"><b>14</b></td><td class="r">60</td><td><span class="st wait">不足</span></td></tr>
+              <tr><td class="code">BELT-A-0021</td><td>同步带 A 型</td><td class="r">6</td><td class="r">3</td><td class="r"><b>9</b></td><td class="r">25</td><td><span class="st wait">不足</span></td></tr>
+              <tr><td class="code">COUPL-0015</td><td>梅花联轴器 D30-38</td><td class="r">13</td><td class="r">5</td><td class="r"><b>18</b></td><td class="r">16</td><td><span class="st ok">充足</span></td></tr>
+              <tr><td class="code">HOSE-0018</td><td>液压油管 DN10</td><td class="r">18</td><td class="r">9</td><td class="r"><b>27</b></td><td class="r">24</td><td><span class="st ok">充足</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ⑥ 报表 -->
+  <section class="panel" data-k="report">
+    <div class="ph">
+      <div>
+        <h2>报表</h2>
+        <div class="ph-sub">REPORT · 消耗统计 / 库存资金占用</div>
+      </div>
+      <div class="ph-act">
+        <span class="chip">2026-12</span>
+        <button class="btn">导出</button>
+      </div>
+    </div>
+    <div class="pb grow">
+      <div class="cols even">
+        <div class="card">
+          <h3>按类别库存金额 <small>v_stock_value</small></h3>
+          <ul class="bars" id="bars">
+            <li><div class="lbl"><span>紧固件</span><span>¥412,800</span></div><div class="track"><div class="fill" data-w="88"></div></div></li>
+            <li><div class="lbl"><span>轴承</span><span>¥326,400</span></div><div class="track"><div class="fill" data-w="70"></div></div></li>
+            <li><div class="lbl"><span>传动件</span><span>¥248,200</span></div><div class="track"><div class="fill" data-w="53"></div></div></li>
+            <li><div class="lbl"><span>密封件</span><span>¥146,900</span></div><div class="track"><div class="fill" data-w="31"></div></div></li>
+            <li><div class="lbl"><span>电气件</span><span>¥94,600</span></div><div class="track"><div class="fill" data-w="20"></div></div></li>
+            <li><div class="lbl"><span>其他</span><span>¥55,700</span></div><div class="track"><div class="fill" data-w="12"></div></div></li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>月度消耗 Top <small>v_consumption_monthly</small></h3>
+          <div class="in">
+            <table class="t">
+              <thead><tr><th>零件</th><th>名称</th><th class="r">消耗量</th><th class="r">金额</th><th class="r">环比</th></tr></thead>
+              <tbody>
+                <tr><td class="code">BOLT-M8-0001</td><td>六角螺栓 M8×30</td><td class="r">12,400</td><td class="r">¥5,208</td><td class="r" style="color:#ff7a5c">+8.2%</td></tr>
+                <tr><td class="code">NUT-M8-0009</td><td>六角螺母 M8</td><td class="r">11,800</td><td class="r">¥2,478</td><td class="r" style="color:#ff7a5c">+6.5%</td></tr>
+                <tr><td class="code">WASH-M8-0021</td><td>平垫圈 M8</td><td class="r">9,600</td><td class="r">¥864</td><td class="r" style="color:#5ce39a">−2.1%</td></tr>
+                <tr><td class="code">BEA-6204-0012</td><td>深沟球轴承 6204</td><td class="r">320</td><td class="r">¥5,920</td><td class="r" style="color:#ff7a5c">+14.3%</td></tr>
+                <tr><td class="code">SEAL-O-0031</td><td>O 型密封圈 Φ32</td><td class="r">1,240</td><td class="r">¥1,488</td><td class="r" style="color:#5ce39a">−4.8%</td></tr>
+                <tr><td class="code">GEAR-45-0007</td><td>直齿轮 m2 z45</td><td class="r">46</td><td class="r">¥3,956</td><td class="r" style="color:#5ce39a">−1.2%</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<!-- ================= 导航：液态玻璃 ================= -->
+<div class="nav-scrim" id="navScrim"></div>
+
+<div class="nav-layer" id="navLayer">
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <!-- goo：先把形状糊开，再用 alpha 对比拉回硬边，重叠处自然连成一片 -->
+      <filter id="goo" x="-60%" y="-60%" width="220%" height="220%"
+              color-interpolation-filters="sRGB">
+        <feGaussianBlur in="SourceGraphic" stdDeviation="8" result="blur"/>
+        <feColorMatrix in="blur" mode="matrix"
+                       values="1 0 0 0 0
+                               0 1 0 0 0
+                               0 0 1 0 0
+                               0 0 0 26 -11" result="goo"/>
+        </filter>
+    </defs>
+  </svg>
+
+  <!-- 玻璃圆盘（不参与 goo 过滤，否则半透明会被削掉） -->
+  <div class="disc" id="discBlob"></div>
+
+  <!-- 玻璃主体（受 goo 过滤）：只有 6 个业务球 -->
+  <div class="goo-wrap" id="gooWrap">
+    <!-- 6 个 blob 由 JS 生成 -->
+  </div>
+
+  <!-- 锐利层：描边 / 文字 / 图标（不受过滤） -->
+  <div class="ico-wrap" id="icoWrap">
+    <div class="disc-ring" id="discRing"></div>
+    <div class="disc-txt" id="discTxt">
+      <span class="disc-word" id="discWord">MENU</span>
+      <span class="disc-label" id="discLabel"></span>
+      <span class="disc-hint" id="discHint"><b>SELECT</b>选择业务模块</span>
+    </div>
+    <!-- 6 个按钮由 JS 生成 -->
+  </div>
+</div>
+
+<!-- ================= 权限提示 ================= -->
+<div class="toast" id="toast">
+  <span class="ic">!</span>
+  <span class="tx"><b>权限不足 / ACCESS DENIED</b><span id="toastMsg">您的角色权限不能查看此项目</span></span>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/SplitText.min.js"></script>
+<script>
+/* ==========================================================================
+   零件管理系统 · 业务台脚本
+   ========================================================================== */
+const HAS_GSAP = !!window.gsap;
+if (HAS_GSAP && window.SplitText) gsap.registerPlugin(SplitText);
+if (!HAS_GSAP) document.documentElement.classList.add('no-gsap');
+
+const qs = new URLSearchParams(location.search);
+const NOANIM = qs.get('noanim') === '1';
+const FREEZE = qs.has('freeze') ? parseFloat(qs.get('freeze')) : null;
+
+/* ---------------- 模块定义（导航 + 权限 + 面板 共用一份） ---------------- */
+const NAV = [
+  { key:'dashboard',   zh:'总览',   en:'DASHBOARD',    ico:'grid',  c:['#ff2d78','#ff8ad0','#7b5bff'] },
+  { key:'master',      zh:'基础数据', en:'MASTER DATA', ico:'db',    c:['#ff7a2d','#ffd08a','#ff2d5e'] },
+  { key:'purchase',    zh:'采购',   en:'PURCHASE',     ico:'cart',  c:['#2d8bff','#8ad4ff','#4b3dff'] },
+  { key:'requisition', zh:'领用',   en:'REQUISITION',  ico:'clip',  c:['#22d47a','#b9ff6a','#12a8c8'] },
+  { key:'stock',       zh:'库存',   en:'STOCK',        ico:'box',   c:['#8b4dff','#d48aff','#ff5ea8'] },
+  { key:'report',      zh:'报表',   en:'REPORT',       ico:'chart', c:['#ffb020','#ff6a00','#ffe08a'] },
+];
+
+const ICONS = {
+  grid:'<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>',
+  db:'<ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/><path d="M4 11.5v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>',
+  cart:'<circle cx="9.5" cy="20" r="1.3"/><circle cx="18" cy="20" r="1.3"/><path d="M2.5 3.5h2.6l2.5 11.7a1.8 1.8 0 0 0 1.8 1.4h8.4a1.8 1.8 0 0 0 1.8-1.4L21.5 7.5H6"/>',
+  clip:'<rect x="5" y="4.5" width="14" height="16.5" rx="2.4"/><path d="M9.5 4.5V3.2h5v1.3"/><path d="M9 13.4l2.2 2.2 4.3-4.4"/>',
+  box:'<path d="M3.2 8.6 12 3.4l8.8 5.2v10.3a1.6 1.6 0 0 1-1.6 1.6H4.8a1.6 1.6 0 0 1-1.6-1.6z"/><path d="M3.2 8.6 12 13.9l8.8-5.3"/><path d="M12 13.9v6.6"/>',
+  chart:'<path d="M4 20.2h16"/><rect x="5.8" y="12" width="3.3" height="6.2" rx="1"/><rect x="11" y="7.8" width="3.3" height="10.4" rx="1"/><rect x="16.2" y="4.2" width="3.3" height="14" rx="1"/>',
+  lock:'<rect x="4.5" y="10.5" width="15" height="10" rx="2.2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>',
+};
+
+/* ---------------- 角色与权限 ---------------- */
+const ROLES = {
+  admin:      { zh:'系统管理员', en:'ADMINISTRATOR', scope:'全部仓库',   greet:'管理员', allow:['dashboard','master','purchase','requisition','stock','report'] },
+  supervisor: { zh:'仓库主管',   en:'SUPERVISOR',    scope:'全部仓库',   greet:'主管',   allow:['dashboard','master','requisition','stock','report'] },
+  warehouse:  { zh:'库管员',     en:'WAREHOUSE KEEPER', scope:'主仓 A',  greet:'库管员', allow:['dashboard','master','purchase','requisition','stock'] },
+  buyer:      { zh:'采购员',     en:'PURCHASER',     scope:'全部供应商', greet:'采购员', allow:['dashboard','master','purchase','report'] },
+  picker:     { zh:'生产领料人', en:'REQUISITIONER', scope:'本人单据',   greet:'领料员', allow:['dashboard','requisition','stock'] },
+};
+const roleKey = (qs.get('role') && ROLES[qs.get('role')]) ? qs.get('role') : 'admin';
+const ROLE = ROLES[roleKey];
+const can = k => ROLE.allow.indexOf(k) !== -1;
+
+/* ---------------- 几何参数 ---------------- */
+const DISC_CLOSED = 104;
+const DISC_OPEN_SCALE = 144 / 104;
+const BLOT = 56;
+const FAN_R = 248;
+/* 扇形从 184°（几乎水平向左）扫到 92°（几乎垂直向下），
+   即"总览"在最外/最上，"报表"离按钮最近 —— 顺着手指下滑的阅读顺序 */
+const FAN_A0 = 184, FAN_STEP = 18.4;
+
+let MX = 0, MY = 0;                      // MENU 圆心
+let navOpen = false;
+let activePanel = null;
+const items = {};                        // key -> {blob, ico, dx, dy, ring}
+
+/* ==========================================================================
+   1. 构建导航 DOM
+   ========================================================================== */
+const gooWrap = document.getElementById('gooWrap');
+const icoWrap = document.getElementById('icoWrap');
+const discBlob = document.getElementById('discBlob');
+const discRing = document.getElementById('discRing');
+const discTxt  = document.getElementById('discTxt');
+const discWord = document.getElementById('discWord');
+const discLabel = document.getElementById('discLabel');
+const discHint = document.getElementById('discHint');
+
+NAV.forEach((n, i) => {
+  const a = (FAN_A0 - FAN_STEP * i) * Math.PI / 180;
+  const dx = Math.cos(a) * FAN_R;
+  const dy = Math.sin(a) * FAN_R;
+
+  const blob = document.createElement('div');
+  blob.className = 'blob';
+  blob.style.setProperty('--c1', n.c[0]);
+  blob.style.setProperty('--c2', n.c[1]);
+  blob.style.setProperty('--c3', n.c[2]);
+  gooWrap.appendChild(blob);
+
+  const ico = document.createElement('button');
+  ico.className = 'ico';
+  ico.type = 'button';
+  ico.dataset.k = n.key;
+  ico.setAttribute('aria-label', n.zh);
+  ico.innerHTML = '<svg viewBox="0 0 24 24">' + ICONS[n.ico] + '</svg>' +
+                  '<span class="lock"><svg viewBox="0 0 24 24">' + ICONS.lock + '</svg></span>';
+  if (!can(n.key)) { ico.classList.add('locked'); blob.classList.add('locked'); }
+  icoWrap.appendChild(ico);
+
+  items[n.key] = { blob, ico, dx, dy, zh:n.zh, en:n.en };
+
+  ico.addEventListener('click', e => {
+    e.stopPropagation();
+    if (!can(n.key)) { showToast('您的角色权限不能查看此项目'); return; }
+    closeNav();
+    openPanel(n.key);
+  });
+
+  ico.addEventListener('mouseenter', () => { if (navOpen) hoverItem(n.key, true); });
+  ico.addEventListener('mouseleave', () => { if (navOpen) hoverItem(n.key, false); });
+});
+
+/* 点击 MENU 圆盘本体：开 / 关 */
+const discHit = document.createElement('button');
+discHit.className = 'ico';
+discHit.type = 'button';
+discHit.setAttribute('aria-label', 'MENU');
+discHit.style.cssText = 'width:104px;height:104px;pointer-events:auto;z-index:2';
+discHit.addEventListener('click', e => { e.stopPropagation(); toggleNav(); });
+icoWrap.appendChild(discHit);
+
+/* ---- 面板底注：统一在脚本里插入，避免 6 个面板各写一遍 ---- */
+const FOOT_SRC = {
+  dashboard:   '数据来源 v_stock_value / v_part_stock / requisition',
+  master:      '数据来源 part / warehouse / parts_category / supplier / supply / bom',
+  purchase:    '数据来源 purchase_order / purchase_item / supply',
+  requisition: '数据来源 requisition / req_item，发料调用 sp_issue_requisition',
+  stock:       '数据来源 v_part_stock，盘点调用 sp_adjust_stock',
+  report:      '数据来源 v_stock_value / v_consumption_monthly',
+};
+document.querySelectorAll('.panel').forEach(p => {
+  const f = document.createElement('div');
+  f.className = 'panel-foot';
+  f.innerHTML = '<span>MYSQL 8.0.36 · INNODB · UTF8MB4</span><span>' +
+                (FOOT_SRC[p.dataset.k] || '') + '</span>';
+  p.appendChild(f);
+});
+
+/* ==========================================================================
+   2. 布局：圆心 = 右上角往内 (72, 72)
+   ========================================================================== */
+function layout() {
+  MX = window.innerWidth - 104;
+  MY = 104;
+
+  const halfD = DISC_CLOSED / 2, halfB = BLOT / 2;
+  [discBlob, discRing, discTxt, discHit].forEach(el => {
+    el.style.left = (MX - halfD) + 'px';
+    el.style.top  = (MY - halfD) + 'px';
+  });
+
+  NAV.forEach(n => {
+    const it = items[n.key];
+    [it.blob, it.ico].forEach(el => {
+      el.style.left = (MX - halfB) + 'px';
+      el.style.top  = (MY - halfB) + 'px';
+    });
+  });
+}
+
+/* ==========================================================================
+   3. 液态玻璃展开 / 收起
+   ========================================================================== */
+function openNav() {
+  if (navOpen) return;
+  navOpen = true;
+  document.body.classList.add('nav-open');
+  const scrim = document.getElementById('navScrim');
+  scrim.classList.add('on');
+  gsap.to(scrim, { autoAlpha: 1, duration: .3, ease: 'power2.out' });
+  gsap.set(icoWrap, { pointerEvents: 'none' });
+  discHit.style.pointerEvents = 'auto';
+
+  /* 圆盘放大 */
+  gsap.to(discBlob, { scale: DISC_OPEN_SCALE, duration: .85, ease: 'elastic.out(1,.72)' });
+  gsap.to(discRing, { scale: DISC_OPEN_SCALE, duration: .85, ease: 'elastic.out(1,.72)' });
+
+  /* MENU 字样先撤，腾出位置显示模块名 */
+  gsap.to(discWord, { opacity: 0, scale: .8, duration: .18, ease: 'power2.in' });
+  gsap.to(discHint, { opacity: 1, duration: .4, delay: .55 });
+
+  /* 6 个球：从圆心"胀"出来 —— 起点在圆心、缩到 0.18，goo 会让它们和圆盘连成一片 */
+  NAV.forEach((n, i) => {
+    const it = items[n.key];
+    const t = i * 0.055;
+    gsap.fromTo(it.blob,
+      { x: 0, y: 0, scale: .18, opacity: 0 },
+      { x: it.dx, y: it.dy, scale: 1, opacity: 1,
+        duration: .9, ease: 'back.out(2.2)', delay: t });
+    gsap.fromTo(it.ico,
+      { x: 0, y: 0, scale: .18, opacity: 0 },
+      { x: it.dx, y: it.dy, scale: 1, opacity: 1,
+        duration: .9, ease: 'back.out(2.2)', delay: t,
+        onStart: () => { it.ico.style.pointerEvents = 'auto'; } });
+  });
+}
+
+function closeNav(after) {
+  if (!navOpen) { if (after) after(); return; }
+  navOpen = false;
+  document.body.classList.remove('nav-open');
+  const scrim = document.getElementById('navScrim');
+  scrim.classList.remove('on');
+  gsap.to(scrim, { autoAlpha: 0, duration: .26, ease: 'power2.in' });
+  resetDiscLabel();
+
+  gsap.to(discBlob, { scale: 1, duration: .5, ease: 'back.in(1.6)' });
+  gsap.to(discRing, { scale: 1, duration: .5, ease: 'back.in(1.6)' });
+  gsap.to(discWord, { opacity: 1, scale: 1, duration: .4, delay: .18, ease: 'power2.out' });
+
+  /* 倒序吸回圆心 */
+  for (let i = NAV.length - 1; i >= 0; i--) {
+    const it = items[NAV[i].key];
+    const d = (NAV.length - 1 - i) * 0.035;
+    it.ico.style.pointerEvents = 'none';
+    gsap.to([it.blob, it.ico], {
+      x: 0, y: 0, scale: .18, opacity: 0,
+      duration: .42, ease: 'back.in(1.9)', delay: d,
+      onComplete: i === 0 ? () => { if (after) after(); } : null
+    });
+  }
+}
+
+function toggleNav() { navOpen ? closeNav() : openNav(); }
+
+/* 鼠标悬停某个业务球：圆盘里显示它的名字 + 球体放大 */
+function hoverItem(key, on) {
+  const it = items[key];
+  if (!it) return;
+  gsap.to([it.blob, it.ico], {
+    scale: on ? 1.32 : 1, duration: .42, ease: on ? 'elastic.out(1,.6)' : 'power2.out',
+    overwrite: 'auto'
+  });
+  if (on) {
+    const allowed = can(key);
+    discLabel.innerHTML = it.zh + '<small>' + it.en + (allowed ? '' : ' · 无权限') + '</small>';
+    gsap.to(discHint, { opacity: 0, duration: .16 });
+    gsap.to(discLabel, { opacity: 1, duration: .26, ease: 'power2.out' });
+    gsap.to(discWord, { opacity: 0, duration: .2 });
+  } else {
+    gsap.to(discLabel, { opacity: 0, duration: .18 });
+    gsap.to(discHint, { opacity: navOpen ? 1 : 0, duration: .2 });
+    gsap.to(discWord, { opacity: navOpen ? 0 : 1, duration: .2 });
+  }
+}
+function resetDiscLabel() {
+  gsap.set(discLabel, { opacity: 0 });
+  discLabel.innerHTML = '';
+  gsap.to(discHint, { opacity: 0, duration: .15 });
+}
+
+/* 点空白处收起 */
+document.getElementById('navScrim').addEventListener('click', () => closeNav());
+
+/* ==========================================================================
+   4. 业务面板：从屏幕正中弹性铺满
+   ========================================================================== */
+function openPanel(key) {
+  const panel = document.querySelector('.panel[data-k="' + key + '"]');
+  if (!panel) return;
+
+  if (activePanel && activePanel !== panel) {
+    gsap.to(activePanel, { scale: .2, opacity: 0, duration: .3, ease: 'power3.in',
+      onComplete: () => { activePanel.classList.remove('on'); activePanel.style.display = 'none'; } });
+  }
+  activePanel = panel;
+  panel.classList.add('on');
+  panel.style.display = 'flex';
+
+  gsap.fromTo(panel,
+    { scale: .16, opacity: 0 },
+    { scale: 1, opacity: 1, duration: .85, ease: 'back.out(2.4)',
+      onComplete: () => { gsap.set(panel, { clearProps: 'transform' }); } }
+  );
+
+  /* 面板里的小元素跟着弹一下 */
+  const kids = panel.querySelectorAll('.kpi, .card, .tabs .tab');
+  if (kids.length) {
+    gsap.fromTo(kids, { y: 14, opacity: 0 },
+      { y: 0, opacity: 1, duration: .5, stagger: .035, delay: .22, ease: 'power3.out' });
+  }
+
+  /* 报表页的条形图 */
+  const fills = panel.querySelectorAll('.fill');
+  if (fills.length) {
+    fills.forEach(f => { f.style.width = '0%'; });
+    gsap.to(fills, {
+      width: (i, t) => t.dataset.w + '%', duration: .9, delay: .35,
+      stagger: .06, ease: 'power3.out'
+    });
+  }
+}
+
+function closePanel() {
+  if (!activePanel) return;
+  const p = activePanel;
+  activePanel = null;
+  gsap.to(p, { scale: .2, opacity: 0, duration: .38, ease: 'back.in(2.2)',
+    onComplete: () => { p.classList.remove('on'); p.style.display = 'none'; } });
+}
+
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (navOpen) { closeNav(); return; }
+  if (activePanel) closePanel();
+});
+
+/* ==========================================================================
+   5. 权限提示
+   ========================================================================== */
+let toastTl = null;
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  document.getElementById('toastMsg').textContent = msg;
+  t.classList.add('on');
+  if (toastTl) toastTl.kill();
+  if (!HAS_GSAP) { setTimeout(() => t.classList.remove('on'), 2600); return; }
+  gsap.set(t, { xPercent: -50, y: 18, opacity: 0 });
+  toastTl = gsap.timeline()
+    .to(t, { opacity: 1, y: 0, duration: .34, ease: 'back.out(2)' })
+    .to({}, { duration: 2.2 })
+    .to(t, { opacity: 0, y: 12, duration: .3, ease: 'power2.in',
+             onComplete: () => t.classList.remove('on') });
+}
+
+/* ==========================================================================
+   6. 欢迎页内容（角色 / 权限矩阵）
+   ========================================================================== */
+function renderWelcome() {
+  document.getElementById('wlName').textContent = ROLE.greet;
+  document.getElementById('wlRole').innerHTML =
+    '<span class="tag">角色 <b>' + ROLE.zh + '</b></span>' +
+    '<span class="tag">数据范围 <b>' + ROLE.scope + '</b></span>' +
+    '<span class="tag">可用模块 <b>' + ROLE.allow.length + ' / ' + NAV.length + '</b></span>' +
+    '<span class="note">' + ROLE.en + ' · 权限来自 sys_role / sys_user</span>';
+
+  const list = document.getElementById('wlPermList');
+  list.innerHTML = NAV.map(n => {
+    const ok = can(n.key);
+    return '<div class="perm-row' + (ok ? '' : ' no') + '">' +
+             '<span class="bar"></span>' +
+             '<span class="nm">' + n.zh + '</span>' +
+             '<span class="en">' + n.en + '</span>' +
+             '<span class="st ' + (ok ? 'ok' : 'no') + '">' + (ok ? '可访问' : '受限') + '</span>' +
+           '</div>';
+  }).join('');
+
+  document.getElementById('wlPermFoot').innerHTML =
+    '受限模块在 MENU 中带锁定标记，点击会提示权限不足。<br>' +
+    '真正的拦截发生在接口层与数据库 GRANT，前端隐藏不作为安全手段。';
+}
+
+/* ==========================================================================
+   7. 启动：橙幕揭开 → 各元素入场
+   ========================================================================== */
+const veil = document.getElementById('veil');
+const wv = { v: 0 };
+const paintVeil = () => veil.style.setProperty('--wipe', wv.v.toFixed(2) + 'deg');
+
+function boot() {
+  layout();
+  renderWelcome();
+
+  /* 这些容器 CSS 里是 opacity:0，先显形，再让子元素从 0 淡入 */
+  gsap.set(['#wlPerm', '.wl-eyebrow', '.wl-role', '.wl-hint'], { opacity: 1 });
+  document.getElementById('brand').style.opacity = 1;
+  gsap.set(discBlob, { scale: 1 });
+  gsap.set(discRing, { scale: 1 });
+  gsap.set(discWord, { opacity: 1, scale: 1 });
+  gsap.set(discLabel, { opacity: 0 });
+  NAV.forEach(n => {
+    const it = items[n.key];
+    gsap.set([it.blob, it.ico], { x: 0, y: 0, scale: .18, opacity: 0 });
+    it.ico.style.pointerEvents = 'none';
+  });
+
+  const tl = gsap.timeline({ defaults: { ease: 'power3.out' } });
+
+  /* 橙幕：0° → 90°（橙色退回右上角），与登录页的擦除同一套语言 */
+  tl.to(wv, { v: 90, duration: .95, ease: 'power2.inOut', onUpdate: paintVeil }, 0)
+    .set(veil, { display: 'none' }, 0.96);
+
+  tl.from('.brand', { y: -14, opacity: 0, duration: .55 }, .35)
+    .from('.wl-eyebrow', { y: 10, opacity: 0, duration: .5 }, .45)
+    .from('#wlPerm', { y: 18, opacity: 0, duration: .65 }, .5)
+    .to('#wlLine', { scaleX: 1, duration: .8, ease: 'power2.inOut' }, .55);
+
+  /* 标题拆字 */
+  const title = document.getElementById('wlGreet');
+  let chars = null;
+  if (window.SplitText) {
+    const sp = new SplitText(title, { type: 'chars' });
+    chars = sp.chars;
+  }
+  if (chars && chars.length) {
+    tl.from(chars, { y: 26, opacity: 0, duration: .6, stagger: .045 }, .55);
+  } else {
+    tl.from(title, { y: 20, opacity: 0, duration: .55 }, .55);
+  }
+  tl.from('#wlName', { y: 30, opacity: 0, duration: .75, ease: 'power3.out' }, .72)
+    .from('#wlRole .tag', { y: 12, opacity: 0, duration: .4, stagger: .07 }, .95)
+    .from('#wlRole .note', { opacity: 0, duration: .4 }, 1.1)
+    .from('#wlHint', { opacity: 0, y: 10, duration: .5 }, 1.2)
+    .from('#wlPermList .perm-row', { x: 12, opacity: 0, duration: .35, stagger: .05 }, .9)
+    .from('#wlPermFoot', { opacity: 0, duration: .5 }, 1.35);
+
+  return tl;
+}
+
+/* ==========================================================================
+   8. 启动 / 调试入口
+   ?demo=nav            展开 MENU
+   ?demo=panel:purchase 直接打开某个业务面板
+   ?gt=2.1              把 GSAP 全局时间线定格在 2.1s（截图用）
+   ?noanim=1            关掉全部动效
+   ?role=buyer          换角色看权限差异
+   ========================================================================== */
+window.addEventListener('resize', () => {
+  if (navOpen) closeNav();
+  layout();
+});
+
+if (NOANIM || !HAS_GSAP) {
+  document.documentElement.classList.add('no-anim');
+  layout(); renderWelcome();
+  veil.style.display = 'none';
+  document.getElementById('brand').style.opacity = 1;
+  /* 静态兜底：球直接摆在扇形位置，仍然可点 */
+  NAV.forEach(n => {
+    const it = items[n.key];
+    const tr = 'translate(' + it.dx + 'px,' + it.dy + 'px)';
+    it.blob.style.transform = tr;
+    it.blob.style.opacity = 1;
+    it.ico.style.transform = tr;
+    it.ico.style.opacity = 1;
+    it.ico.style.pointerEvents = 'auto';
+  });
+} else {
+  const demo = qs.get('demo');
+  const at = qs.has('at') ? parseFloat(qs.get('at')) : 0;
+  const trigger = () => {
+    if (demo === 'nav') openNav();
+    else if (demo === 'toast') showToast('您的角色权限不能查看此项目');
+    else if (demo && demo.indexOf('panel:') === 0) openPanel(demo.split(':')[1]);
+  };
+
+  boot();
+
+  if (demo) {
+    if (at > 0) gsap.delayedCall(at, trigger); else trigger();
+  }
+  if (qs.get('hover')) {
+    gsap.delayedCall((demo ? at : 0) + 1.9, () => { if (navOpen) hoverItem(qs.get('hover'), true); });
+  }
+  if (qs.has('gt')) {
+    gsap.delayedCall(parseFloat(qs.get('gt')), () => gsap.globalTimeline.pause());
+  }
+}
+
+/* 供外部脚本 / 控制台调试 */
+window.APP = {
+  openNav, closeNav, toggleNav, openPanel, closePanel,
+  get state() { return { navOpen, panel: activePanel && activePanel.dataset.k, role: roleKey, MX, MY }; }
+};
+</script>
+</body>
+</html>

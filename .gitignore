@@ -23,6 +23,10 @@ mysql-data/
 *.tmp
 ~$*
 
+# 废案与工具扫描配置（不进仓库）
+docs/废案/
+.security/
+
 # 系统文件
 .DS_Store
 Thumbs.db

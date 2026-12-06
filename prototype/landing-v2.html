@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>TTTISE STUDIO · 橙屏斜切 ASCII 预加载</title>
+<style>
+  /* 让 --wipe 成为真正的 <angle> 类型，浏览器才能正确解析每一帧 */
+  @property --wipe { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+
+  :root{
+    --orange:#ff6a00;
+    --ink:#0f0f0f;
+    --fg:#f2efe9;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    background:var(--ink); color:var(--fg);
+    font-family:"Helvetica Neue",-apple-system,Arial,"PingFang SC","Microsoft YaHei",sans-serif;
+    overflow:hidden; -webkit-font-smoothing:antialiased;
+  }
+
+  /* ================= ① 预加载橙幕（最上层） ================= */
+  .preloader{
+    position:fixed; inset:0; z-index:999;
+    background:var(--orange);
+    display:flex; flex-direction:column;
+    align-items:center; justify-content:center; gap:34px;
+
+    /* 斜切擦除的核心：
+       以「右下角」为圆心，从 270deg（正左）开始扫到 360deg（正上）。
+       屏幕上任意一点相对右下角都落在 270°~360° 这个象限里，
+       所以这 90° 的扇形正好覆盖整屏 —— --wipe 从 0→90deg 就能擦完。
+       （参考稿写的 from 225deg 扫的是另一个象限，只能擦掉一角，已修正） */
+    --wipe:0deg;
+    -webkit-mask:conic-gradient(from 270deg at 100% 100%, #0000 0deg var(--wipe), #000 var(--wipe) 360deg);
+            mask:conic-gradient(from 270deg at 100% 100%, #0000 0deg var(--wipe), #000 var(--wipe) 360deg);
+  }
+
+  /* 四层嵌套黑块：rotateY(-90deg) 折叠 → 0 展开，transform-origin 在左侧 */
+  .blocks-wrap{position:relative; width:170px; height:26px; perspective:700px}
+  .block{
+    position:absolute; inset:0;
+    background:#111;
+    transform-origin:left center;
+    transform:rotateY(-90deg);
+    transform-style:preserve-3d;
+    backface-visibility:hidden;
+  }
+  /* 每往内一层，往右缩进 16%，形成“嵌套套娃” */
+  .block .block{left:16%; width:84%; top:0; height:100%}
+
+  .loading-text{font-size:12px; letter-spacing:.42em; color:#111; text-indent:.42em}
+  .loading-text .char{display:inline-block}
+
+  /* ================= ② 真实页面（下层） ================= */
+  .page{min-height:100vh; padding:34px 56px; display:flex; flex-direction:column}
+
+  nav{display:flex; justify-content:space-between; align-items:center;
+      font-size:12px; letter-spacing:.2em; opacity:0}   /* 初始在视口上方，由 JS 设置位移 */
+
+  .hero{flex:1; display:grid; grid-template-columns:1.15fr 1fr; align-items:center; gap:56px}
+
+  /* 标题揭示：文字初始透明，白/橙两个滑块先盖住再缩回 */
+  .title-line{position:relative; overflow:hidden; margin-bottom:14px; width:max-content; max-width:100%}
+  .title-line .text{
+    display:block;
+    font-size:clamp(30px,4.3vw,62px); font-weight:800;
+    line-height:1.06; letter-spacing:-.03em;
+    opacity:0;
+  }
+  .reveal-block{position:absolute; inset:0; transform:scaleX(0); transform-origin:left center}
+  .reveal-block.white{background:#f2efe9}
+  .reveal-block.orange{background:var(--orange)}
+
+  .hero-btn{
+    margin-top:30px; padding:14px 32px;
+    background:var(--orange); color:#fff; border:0; cursor:pointer;
+    font-size:12px; letter-spacing:.18em;
+    opacity:0;
+  }
+
+  /* 右侧：底层人像图 + 上层 ASCII 网格 */
+  .hero-media{position:relative; width:min(360px,30vw); aspect-ratio:3/4; justify-self:center}
+  .portrait{
+    position:absolute; inset:0; width:100%; height:100%;
+    object-fit:cover; opacity:.16;               /* 只留一层淡淡的底，主体交给 ASCII */
+    filter:grayscale(1) contrast(1.15);
+  }
+  .ascii-grid{position:absolute; inset:0; overflow:hidden; font-family:"SFMono-Regular",Consolas,monospace}
+  .ascii-char{position:absolute; opacity:0; color:#fff; line-height:1; will-change:opacity,color}
+
+  footer{font-size:11px; letter-spacing:.1em; color:#8a857c; overflow:hidden}
+  footer .char{display:inline-block}
+
+  .hint{position:fixed; right:16px; bottom:12px; font-size:10px; letter-spacing:.2em;
+        color:#5c5850; opacity:0; pointer-events:none}
+</style>
+</head>
+<body>
+
+<!-- ① 预加载橙幕 -->
+<div class="preloader" id="preloader">
+  <div class="blocks-wrap">
+    <div class="block b1">
+      <div class="block b2">
+        <div class="block b3">
+          <div class="block b4"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="loading-text" id="loadingText">LOADING</div>
+</div>
+
+<!-- ② 真实页面 -->
+<div class="page">
+  <nav id="nav">
+    <div>TTTISE®</div>
+    <div>MENU</div>
+    <div>CONTACT</div>
+  </nav>
+
+  <section class="hero">
+    <div class="hero-text">
+      <div class="title-line">
+        <span class="text">TTTISE STUDIO</span>
+        <span class="reveal-block orange"></span>
+        <span class="reveal-block white"></span>
+      </div>
+      <div class="title-line">
+        <span class="text">CREATIVE FRONTEND</span>
+        <span class="reveal-block orange"></span>
+        <span class="reveal-block white"></span>
+      </div>
+      <button class="hero-btn" id="heroBtn">EXPLORE WORKS</button>
+    </div>
+
+    <div class="hero-media">
+      <!-- crossorigin 必须加，否则 canvas 会被污染、读不到像素 -->
+      <img class="portrait" id="portrait" crossorigin="anonymous"
+           src="https://picsum.photos/id/64/360/480" alt="portrait" />
+      <div class="ascii-grid" id="asciiGrid"></div>
+    </div>
+  </section>
+
+  <footer id="footer">© 2026 TTTISE STUDIO · ALL RIGHTS RESERVED</footer>
+</div>
+
+<div class="hint" id="hint">按 R 重播</div>
+
+<!-- 注意：SplitText 从 GSAP 3.13 起才免费并进入公共 CDN，3.12.5 的 dist 里没有这个文件（404） -->
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/SplitText.min.js"></script>
+<script>
+if (window.SplitText) gsap.registerPlugin(SplitText);
+
+/* =====================================================================
+   小工具：拆字（优先 SplitText，加载失败时降级为手动拆，保证不白屏）
+   ===================================================================== */
+function splitChars(el) {
+  if (window.SplitText) return new SplitText(el, { type: 'chars' }).chars;
+  const text = el.textContent;
+  el.textContent = '';
+  return [...text].map(ch => {
+    const s = document.createElement('span');
+    s.className = 'char';
+    s.textContent = ch === ' ' ? ' ' : ch;
+    el.appendChild(s);
+    return s;
+  });
+}
+
+/* =====================================================================
+   1. ASCII 网格：图片 → 亮度 → 字符
+   ===================================================================== */
+const img      = document.getElementById('portrait');
+const grid     = document.getElementById('asciiGrid');
+const CHARS    = ' .,:;ox%#@';      // 越亮字符越粗重
+const COLS     = 48;                // 列数（越大越细腻，也越吃性能）
+const charList = [];
+
+function imgReady() {
+  return new Promise(resolve => {
+    if (img.complete && img.naturalWidth) return resolve();
+    let done = false;
+    const finish = () => { if (!done) { done = true; resolve(); } };
+    img.onload = finish;
+    img.onerror = finish;          // 加载失败也继续（走程序化人像）
+    setTimeout(finish, 4000);      // 断网兜底：最多等 4 秒
+  });
+}
+
+/* 断网 / 跨域失败时的备用人像：直接用矢量画一个半身像 */
+function paintFallback(x, w, h) {
+  x.fillStyle = '#000'; x.fillRect(0, 0, w, h);
+  x.fillStyle = '#8a8a8a';                                   // 肩膀
+  x.beginPath(); x.ellipse(w * .5, h * 1.02, w * .46, h * .40, 0, 0, Math.PI * 2); x.fill();
+  x.fillStyle = '#6f6f6f';                                   // 脖子
+  x.beginPath(); x.ellipse(w * .5, h * .58, w * .085, h * .10, 0, 0, Math.PI * 2); x.fill();
+  x.fillStyle = '#e8e8e8';                                   // 头
+  x.beginPath(); x.ellipse(w * .5, h * .375, w * .225, h * .215, 0, 0, Math.PI * 2); x.fill();
+  x.fillStyle = '#3a3a3a';                                   // 头发
+  x.beginPath(); x.ellipse(w * .5, h * .305, w * .235, h * .165, 0, Math.PI, Math.PI * 2); x.fill();
+}
+
+function samplePixels(w, h) {
+  const make = () => {
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    return c;
+  };
+  // 先试真实图片；getImageData 一旦抛 SecurityError，换一张干净画布走兜底
+  try {
+    if (!img.naturalWidth) throw new Error('image not ready');
+    const c = make(), x = c.getContext('2d');
+    x.drawImage(img, 0, 0, w, h);
+    return x.getImageData(0, 0, w, h).data;
+  } catch (e) {
+    const c = make(), x = c.getContext('2d');
+    paintFallback(x, w, h);
+    return x.getImageData(0, 0, w, h).data;
+  }
+}
+
+function buildAscii() {
+  const W = grid.clientWidth, H = grid.clientHeight;
+  // 字符是“瘦高”的，行数乘 0.55 做纵横比校正，不然人像会被拉长
+  const rows = Math.max(8, Math.round(COLS * (H / W) * 0.55));
+  const data = samplePixels(COLS, rows);
+
+  const cw = W / COLS, ch = H / rows;
+  const cx = (COLS - 1) / 2, cy = (rows - 1) / 2;
+  const maxD = Math.hypot(cx, cy);
+
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < COLS; x++) {
+      const i = (y * COLS + x) * 4;
+      // 人眼亮度公式
+      const brightness = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+      if (brightness < 18) continue;                       // 纯黑位置留空
+
+      const ch2 = CHARS[Math.round(brightness / 255 * (CHARS.length - 1))];
+      if (ch2 === ' ') continue;
+
+      const span = document.createElement('span');
+      span.className = 'ascii-char';
+      span.textContent = ch2;
+      span.style.left = (x * cw).toFixed(2) + 'px';
+      span.style.top = (y * ch).toFixed(2) + 'px';
+      span.style.fontSize = (ch * 1.15).toFixed(2) + 'px';
+      span.style.width = cw + 'px';
+
+      // 记录到中心的归一化距离 + 目标透明度，供波纹动画使用
+      span.dataset.d = (Math.hypot(x - cx, y - cy) / maxD).toFixed(4);
+      span.dataset.a = Math.max(0.18, brightness / 255).toFixed(3);
+
+      grid.appendChild(span);
+      charList.push(span);
+    }
+  }
+}
+
+/* =====================================================================
+   2. 主时间线：一条 gsap.timeline 串完
+   ===================================================================== */
+const preloader = document.getElementById('preloader');
+const nav       = document.getElementById('nav');
+const btn       = document.getElementById('heroBtn');
+const footer    = document.getElementById('footer');
+const hint      = document.getElementById('hint');
+const wipe      = { v: 0 };          // 擦除角度代理：0 → 90（deg）
+
+let tl = null;
+let loadChars = null, footerChars = null;
+
+function play() {
+  if (tl) tl.kill();
+
+  /* ---- 初始状态复位（保证可重播） ---- */
+  preloader.style.display = 'flex';
+  wipe.v = 0;
+  preloader.style.setProperty('--wipe', '0deg');
+  gsap.set(['.blocks-wrap', '#loadingText'], { opacity: 1, y: 0 });
+  gsap.set('.block', { rotateY: -90 });
+  gsap.set(nav, { y: -90, opacity: 0 });
+  gsap.set(btn, { opacity: 0, y: 26 });
+  gsap.set('.reveal-block', { scaleX: 0, transformOrigin: 'left center' });
+  gsap.set('.title-line .text', { opacity: 0 });
+  gsap.set(charList, { opacity: 0, color: '#ffffff' });
+  gsap.set(hint, { opacity: 0 });
+
+  loadChars   = splitChars(document.getElementById('loadingText'));
+  footerChars = splitChars(footer);
+  gsap.set(loadChars, { opacity: 0, y: 6 });
+  gsap.set(footerChars, { yPercent: 120, opacity: 0 });
+
+  tl = gsap.timeline({ defaults: { ease: 'power2.out' } });
+
+  tl
+    /* ① LOADING 字符逐个淡入 */
+    .to(loadChars, { opacity: 1, y: 0, duration: .35, stagger: .045, ease: 'power2.out' })
+
+    /* ② 四层黑块「从内向外」依次撑开：b4 → b3 → b2 → b1 */
+    .to(['.b4', '.b3', '.b2', '.b1'], {
+      rotateY: 0, duration: .6, stagger: .1, ease: 'power3.out'
+    }, '-=0.3')
+
+    /* ③ 预加载内容淡出，让位给擦除 */
+    .to(['.blocks-wrap', '#loadingText'], {
+      opacity: 0, y: -10, duration: .3, ease: 'power2.in'
+    }, '+=0.05')
+
+    /* ④ 橙幕斜切擦除：conic-gradient mask + CSS 变量 --wipe
+       用代理对象逐帧写变量，避免 GSAP 对 CSS 变量插值不一致的问题 */
+    .to(wipe, {
+      v: 90, duration: .85, ease: 'power3.inOut',
+      onUpdate: () => preloader.style.setProperty('--wipe', wipe.v.toFixed(3) + 'deg')
+    })
+    .set(preloader, { display: 'none' })
+
+    /* ⑤ 顶部导航下滑，和擦除部分重叠（-=0.6） */
+    .to(nav, { y: 0, opacity: 1, duration: .7, ease: 'power3.out' }, '-=0.6')
+
+    /* ⑥ 标题揭示（下面用 titles 标签做两行级联） */
+    .addLabel('titles', '-=0.3');
+
+  document.querySelectorAll('.title-line').forEach((line, i) => {
+    const off    = i * 0.18;                 // 第二行错开 0.18s
+    const text   = line.querySelector('.text');
+    const orange = line.querySelector('.orange');
+    const white  = line.querySelector('.white');
+
+    // 先橙色、后白色，向右放大盖住文字（origin 在左）
+    tl.to([orange, white], {
+      scaleX: 1, duration: .38, stagger: .07, ease: 'power3.in'
+    }, 'titles+=' + off);
+
+    // 盖满的瞬间把文字点亮（此前文字是透明的，避免“先看见字又被盖住”）
+    tl.set(text, { opacity: 1 }, 'titles+=' + (off + 0.45));
+
+    // transform-origin 切到右侧，白先橙后向左缩回，露出文字
+    tl.to([white, orange], {
+      scaleX: 0, transformOrigin: 'right center',
+      duration: .45, stagger: .07, ease: 'power3.out'
+    }, 'titles+=' + (off + 0.45));
+  });
+
+  tl
+    /* ⑦ 按钮上移淡入 */
+    .to(btn, { opacity: 1, y: 0, duration: .5, ease: 'power3.out' }, '-=0.45')
+
+    /* ⑧ ASCII 第一波：按中心距离 stagger，字符淡入为白色 → 中心向外的波纹 */
+    .to(charList, {
+      opacity: (i, el) => parseFloat(el.dataset.a),
+      duration: .45,
+      ease: 'power2.out',
+      stagger: (i, el) => parseFloat(el.dataset.d) * 0.7
+    }, '-=0.35')
+
+    /* ⑨ ASCII 第二波：同一条波纹路径，白色 → 橙色 */
+    .to(charList, {
+      color: '#ff6a00',
+      duration: .5,
+      ease: 'power2.inOut',
+      stagger: (i, el) => parseFloat(el.dataset.d) * 0.7
+    }, '-=0.25')
+
+    /* ⑩ 页脚文字逐个滑出 */
+    .to(footerChars, {
+      yPercent: 0, opacity: 1, duration: .4, stagger: .015, ease: 'power3.out'
+    }, '-=0.5')
+
+    .to(hint, { opacity: 1, duration: .5 }, '-=0.2');
+
+  return tl;
+}
+
+/* =====================================================================
+   3. 启动 / 重播 / 调试钩子
+   ===================================================================== */
+const qs = new URLSearchParams(location.search);
+const FREEZE = qs.has('freeze') ? parseFloat(qs.get('freeze')) : null;
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+imgReady().then(() => {
+  buildAscii();
+
+  if (FREEZE !== null) {
+    // 截图/定格模式：优先级最高（无头浏览器默认 reduce，会抢在前面）
+    const t = play();
+    t.pause();
+    t.seek(FREEZE, false);   // false = 不抑制回调，否则 onUpdate 不执行
+    return;
+  }
+
+  if (qs.get('noanim') === '1' || reduceMotion) {
+    // 直接呈现最终状态（低配机器 / 系统减少动效）
+    preloader.style.display = 'none';
+    gsap.set(nav, { y: 0, opacity: 1 });
+    gsap.set(btn, { opacity: 1, y: 0 });
+    gsap.set('.reveal-block', { scaleX: 0 });
+    gsap.set('.title-line .text', { opacity: 1 });
+    gsap.set(charList, { opacity: (i, el) => parseFloat(el.dataset.a), color: '#ff6a00' });
+    gsap.set(hint, { opacity: 1 });
+    footer.innerHTML = footer.textContent;
+    return;
+  }
+
+  play();
+});
+
+window.addEventListener('keydown', e => {
+  if (e.key.toLowerCase() === 'r') play();
+});
+window.addEventListener('dblclick', () => play());
+</script>
+</body>
+</html>
