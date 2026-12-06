@@ -9,7 +9,10 @@ const qs = new URLSearchParams(location.search);
 const NOANIM = qs.get('noanim') === '1';
 const FREEZE = qs.has('freeze') ? parseFloat(qs.get('freeze')) : null;
 
-/* ---------------- 模块定义（导航 + 权限 + 面板 共用一份） ---------------- */
+/* ---------------- 模块定义（导航 + 权限 + 面板 共用一份） ----------------
+   kind 省略 = 业务模块（受角色权限控制，计入"可用模块"）
+   kind:'ai' = 选做入口（只读样例，所有角色可见，不算业务模块）
+   kind:'action' = 直接执行动作（退出登录），没有面板 */
 const NAV = [
   { key:'dashboard',   zh:'总览',   en:'DASHBOARD',    ico:'grid',  c:['#ff2d78','#ff8ad0','#7b5bff'] },
   { key:'master',      zh:'基础数据', en:'MASTER DATA', ico:'db',    c:['#ff7a2d','#ffd08a','#ff2d5e'] },
@@ -17,7 +20,10 @@ const NAV = [
   { key:'requisition', zh:'领用',   en:'REQUISITION',  ico:'clip',  c:['#22d47a','#b9ff6a','#12a8c8'] },
   { key:'stock',       zh:'库存',   en:'STOCK',        ico:'box',   c:['#8b4dff','#d48aff','#ff5ea8'] },
   { key:'report',      zh:'报表',   en:'REPORT',       ico:'chart', c:['#ffb020','#ff6a00','#ffe08a'] },
+  { key:'ai',          zh:'AI 助手', en:'AI ASSISTANT', ico:'spark', c:['#22d3ee','#a5f3fc','#3b82f6'], kind:'ai' },
+  { key:'logout',      zh:'退出登录', en:'SIGN OUT',    ico:'exit',  c:['#ff5c5c','#ffb0b0','#ff2d2d'], kind:'action' },
 ];
+const MODULES = NAV.filter(n => !n.kind);   // 真正的 6 个业务模块
 
 const ICONS = {
   grid:'<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>',
@@ -26,6 +32,8 @@ const ICONS = {
   clip:'<rect x="5" y="4.5" width="14" height="16.5" rx="2.4"/><path d="M9.5 4.5V3.2h5v1.3"/><path d="M9 13.4l2.2 2.2 4.3-4.4"/>',
   box:'<path d="M3.2 8.6 12 3.4l8.8 5.2v10.3a1.6 1.6 0 0 1-1.6 1.6H4.8a1.6 1.6 0 0 1-1.6-1.6z"/><path d="M3.2 8.6 12 13.9l8.8-5.3"/><path d="M12 13.9v6.6"/>',
   chart:'<path d="M4 20.2h16"/><rect x="5.8" y="12" width="3.3" height="6.2" rx="1"/><rect x="11" y="7.8" width="3.3" height="10.4" rx="1"/><rect x="16.2" y="4.2" width="3.3" height="14" rx="1"/>',
+  spark:'<path d="M11 2.8l1.9 4.9 4.9 1.9-4.9 1.9L11 16.4 9.1 11.5 4.2 9.6l4.9-1.9z"/><path d="M17.8 14.6l.9 2.3 2.3.9-2.3.9-.9 2.3-.9-2.3-2.3-.9 2.3-.9z"/>',
+  exit:'<path d="M13.6 4.4H6.6A1.6 1.6 0 0 0 5 6v12a1.6 1.6 0 0 0 1.6 1.6h7"/><path d="M17.2 8.2 21 12l-3.8 3.8"/><path d="M21 12H9.6"/>',
   lock:'<rect x="4.5" y="10.5" width="15" height="10" rx="2.2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>',
 };
 
@@ -42,7 +50,8 @@ const ROLE = {
   allow: SESSION.perms || []
 };
 const roleKey = SESSION.user.role_code;
-const can = k => ROLE.allow.indexOf(k) !== -1;
+/* AI 是选做入口、退出是动作：两者不受业务模块权限限制 */
+const can = k => (k === 'ai' || k === 'logout') ? true : ROLE.allow.indexOf(k) !== -1;
 const canWrite = p => (SESSION.wperms || []).indexOf(p) !== -1;
 
 /* ==========================================================================
@@ -63,10 +72,10 @@ const FX = {
 const DISC_CLOSED = 104;
 const DISC_OPEN_SCALE = 144 / 104;
 const BLOT = 56;
-const FAN_R = 248;
-/* 扇形从 184°（几乎水平向左）扫到 92°（几乎垂直向下），
-   即"总览"在最外/最上，"报表"离按钮最近 —— 顺着手指下滑的阅读顺序 */
-const FAN_A0 = 184, FAN_STEP = 18.4;
+const FAN_R = 268;
+/* 扇形从 186°（几乎水平向左）扫到 ~90°（几乎垂直向下），共 8 个入口：
+   总览在最上/最外，依次下滑，最后是「AI 助手」「退出登录」 —— 顺着手指下滑的阅读顺序 */
+const FAN_A0 = 186, FAN_STEP = 13.6;
 
 let MX = 0, MY = 0;                      // MENU 圆心
 let navOpen = false;
@@ -113,6 +122,10 @@ NAV.forEach((n, i) => {
 
   ico.addEventListener('click', e => {
     e.stopPropagation();
+    if (n.kind === 'action') {            // 退出登录：先收菜单再跳转，避免动画被页面卸载打断
+      closeNav(() => { location.href = '/logout'; });
+      return;
+    }
     if (!can(n.key)) { showToast('您的角色权限不能查看此项目'); return; }
     closeNav();
     openPanel(n.key);
@@ -139,6 +152,7 @@ const FOOT_SRC = {
   requisition: '数据来源 requisition / req_item，发料调用 sp_issue_requisition',
   stock:       '数据来源 v_part_stock，盘点调用 sp_adjust_stock',
   report:      '数据来源 v_stock_value / v_consumption_monthly',
+  ai:          '数据来源 ai_request_log / ai_suggestion / v_ai_stock_overview（只读）',
 };
 document.querySelectorAll('.panel').forEach(p => {
   const f = document.createElement('div');
@@ -385,11 +399,11 @@ function renderWelcome() {
   document.getElementById('wlRole').innerHTML =
     '<span class="tag">角色 <b>' + ROLE.zh + '</b></span>' +
     '<span class="tag">数据范围 <b>' + ROLE.scope + '</b></span>' +
-    '<span class="tag">可用模块 <b>' + ROLE.allow.length + ' / ' + NAV.length + '</b></span>' +
+    '<span class="tag">可用模块 <b>' + ROLE.allow.length + ' / ' + MODULES.length + '</b></span>' +
     '<span class="note">' + ROLE.en + ' · 权限来自 sys_role / sys_user</span>';
 
   const list = document.getElementById('wlPermList');
-  list.innerHTML = NAV.map(n => {
+  list.innerHTML = MODULES.map(n => {
     const ok = can(n.key);
     return '<div class="perm-row' + (ok ? '' : ' no') + '">' +
              '<span class="bar"></span>' +
@@ -400,8 +414,9 @@ function renderWelcome() {
   }).join('');
 
   document.getElementById('wlPermFoot').innerHTML =
-    '受限模块在 MENU 中带锁定标记，点击会提示权限不足。<br>' +
-    '真正的拦截发生在接口层与数据库 GRANT，前端隐藏不作为安全手段。';
+    'MENU 里另有「AI 助手」（选做，只读样例，本期仅留接口）与「退出登录」。<br>' +
+    '受限模块带锁定标记，点击会提示权限不足；真正的拦截发生在接口层与数据库 GRANT，' +
+    '前端隐藏不作为安全手段。';
 }
 
 /* ==========================================================================

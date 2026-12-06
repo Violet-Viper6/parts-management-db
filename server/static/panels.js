@@ -577,6 +577,49 @@ async function loadReportCons(ym) {
 }
 
 /* ==========================================================================
+   ⑦ AI 助手（选做 · 预留）：只读展示，不接大模型
+   ========================================================================== */
+function sugText(s) {
+  try {
+    const o = typeof s === 'string' ? JSON.parse(s) : s;
+    if (o && typeof o === 'object') {
+      return [o.reason, o.suggest].filter(Boolean).join(' · ') || JSON.stringify(o);
+    }
+    return String(o);
+  } catch (e) {
+    return String(s || '').slice(0, 60);
+  }
+}
+
+async function loadAI() {
+  const d = await API('/api/ai/overview');
+  $('#aiChip').textContent = d.enabled ? '已启用' : '未启用（仅预留）';
+  const v = d.view || [];
+  $('#aiViewCount').textContent = v.length + ' 行';
+  $('#aiViewRows').innerHTML = v.length ? v.map(r =>
+    '<tr><td class="code">' + esc(r.part_code) + '</td><td>' + esc(r.part_name) + '</td>' +
+    '<td class="m">' + esc(r.wh_name) + '</td><td class="r">' + num(r.quantity) + '</td>' +
+    '<td class="r">' + num(r.safety_stock) + '</td>' +
+    '<td>' + (r.below_safety === '是' ? '<span class="st wait">是</span>' : '<span class="st ok">否</span>') + '</td>' +
+    '<td class="r">' + (r.no_move_days == null ? '—' : num(r.no_move_days) + ' 天') + '</td></tr>'
+  ).join('') : emptyRow(7);
+
+  const logs = d.logs || [];
+  $('#aiLogRows').innerHTML = logs.length ? logs.map(r =>
+    '<tr><td class="m">' + esc(r.scene_code) + '</td><td>' + esc((r.question || '').slice(0, 22)) + '</td>' +
+    '<td class="r">' + (r.elapsed_ms == null ? '—' : num(r.elapsed_ms) + ' ms') + '</td>' +
+    '<td class="r">' + num(r.token_in) + '/' + num(r.token_out) + '</td></tr>'
+  ).join('') : emptyRow(4, '还没有 AI 调用记录');
+
+  const sugs = d.suggestions || [];
+  $('#aiSugRows').innerHTML = sugs.length ? sugs.map(r =>
+    '<tr><td class="m">' + esc(r.suggest_type || '—') + '</td><td>' + esc(sugText(r.content)) + '</td>' +
+    '<td class="r">' + (r.confidence == null ? '—' : Number(r.confidence).toFixed(2)) + '</td>' +
+    '<td>' + badge(r.review_status) + '</td></tr>'
+  ).join('') : emptyRow(4, '还没有 AI 建议');
+}
+
+/* ==========================================================================
    面板入口（app.js 的 openPanel 会调用 loadPanel）
    ========================================================================== */
 const LOADERS = {
@@ -586,6 +629,7 @@ const LOADERS = {
   requisition: loadRequisition,
   stock: loadStock,
   report: loadReport,
+  ai: loadAI,
 };
 
 async function loadPanel(key) {

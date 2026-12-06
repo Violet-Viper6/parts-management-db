@@ -63,9 +63,11 @@
 | `/api/purchases/<id>/cancel` | POST | 取消采购单（仅「草稿/已下单」且未到货） | purchase.create |
 | `/api/requisitions` | POST | 创建领用单（单价取零件参考价快照，状态「待审核」） | requisition.create |
 | `/api/requisitions/<id>/reject` | POST | 驳回（状态置「已冲销」，不动库存） | requisition.approve |
+| `/api/ai/overview` | GET | **AI 助手（选做）预留**：只读视图样例 + 调用日志 + 建议列表；`AI_ENABLED=1` 才算"已启用" | 登录 |
 
 **约束说明**
 
+- 导航入口由 6 个业务模块 + 「AI 助手」（选做预留）+ 「退出登录」（动作，无面板）组成；后两者**不参与**角色模块权限判定。
 - 库存与流水的写入仍只经 `sp_receive_purchase` / `sp_issue_requisition` / `sp_adjust_stock`，本批没有新增任何直写 `part_stock`、`stock_log` 的接口。
 - 主数据与单据的写入走表级 DML（`app_user` 已被 GRANT 的 14 张表），不越过 `06_grant.sql` 的授权范围。
 - 删除一律「先查引用、再删」；被引用的主数据只能停用，避免破坏历史单据。

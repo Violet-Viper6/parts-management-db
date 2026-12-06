@@ -619,3 +619,17 @@ label.f > span{font-size:10px; letter-spacing:.16em; color:#7d786f}
 .hint-line{font-size:11px; color:#6b665e; line-height:1.7; margin-top:12px}
 table.t.tight{font-size:11.5px}
 table.t.tight th{font-size:9.5px}
+
+/* ---- AI 助手（选做预留页） ---- */
+.ai-head{display:flex; gap:14px; align-items:flex-start; padding:16px 18px}
+.ai-badge{
+  flex:none; font-size:9.5px; letter-spacing:.22em; color:#22d3ee;
+  border:1px solid #164e5e; background:#08222a; padding:5px 9px;
+}
+.ai-txt{display:flex; flex-direction:column; gap:6px}
+.ai-txt b{font-size:12.5px; color:#e9e4db; font-weight:600; letter-spacing:.03em}
+.ai-txt span{font-size:11px; color:#8a857c; line-height:1.85}
+.ai-txt code,.hint-line code{
+  font-size:10.5px; color:#c9c3b8; background:#0e0d0c;
+  border:1px solid #2a2724; padding:1px 5px; letter-spacing:.02em;
+}

@@ -63,6 +63,18 @@ def main():
         except Exception as e:
             print("purchase modal fail:", e)
 
+        # 额外：AI 助手（选做预留页）
+        pg.goto(BASE + "/?demo=panel:ai&noanim=1", wait_until="networkidle")
+        pg.wait_for_timeout(1200)
+        pg.screenshot(path=os.path.join(OUT, "09-ai.png"))
+        print("shot ai")
+
+        # 额外：展开 MENU（8 个入口）
+        pg.goto(BASE + "/?demo=nav&noanim=1", wait_until="networkidle")
+        pg.wait_for_timeout(900)
+        pg.screenshot(path=os.path.join(OUT, "10-nav-open.png"))
+        print("shot nav open")
+
         b.close()
 
     print("\n=== console errors / warnings ===")

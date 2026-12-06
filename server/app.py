@@ -1071,6 +1071,33 @@ def api_requisition_reject(rid):
     return ok(None, "已驳回（冲销），库存未发生变动")
 
 
+# ==================================================================
+# AI 助手（选做）· 预留接口
+#   本期只读：不接大模型、不执行用户输入的 SQL，只把「已经留好的结构」展示出来。
+#   开关：环境变量 AI_ENABLED=1 才认为"已启用"，否则页面显示「未启用」。
+# ==================================================================
+@app.route("/api/ai/overview")
+@api_login_required
+def api_ai_overview():
+    enabled = os.getenv("AI_ENABLED", "0") == "1"
+    return ok({
+        "enabled": enabled,
+        "readonly_user": "ai_readonly",
+        "view_name": "v_ai_stock_overview",
+        "view": db.query(
+            """SELECT part_code, part_name, wh_name, quantity, safety_stock,
+                      below_safety, no_move_days
+               FROM v_ai_stock_overview ORDER BY part_code LIMIT 20"""),
+        "logs": db.query(
+            """SELECT scene_code, question, elapsed_ms, token_in, token_out, status,
+                      DATE_FORMAT(created_at, '%%m-%%d %%H:%%i') AS t
+               FROM ai_request_log ORDER BY id DESC LIMIT 5"""),
+        "suggestions": db.query(
+            """SELECT suggest_type, content, confidence, review_status
+               FROM ai_suggestion ORDER BY id DESC LIMIT 5"""),
+    })
+
+
 # ------------------------------------------------------------------ 启动
 if __name__ == "__main__":
     host = os.getenv("APP_HOST", "127.0.0.1")

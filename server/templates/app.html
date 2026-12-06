@@ -280,6 +280,57 @@
     </div>
   </section>
 
+  <!-- ⑦ AI 助手（选做 · 预留） -->
+  <section class="panel" data-k="ai">
+    <div class="ph">
+      <div>
+        <h2>AI 助手</h2>
+        <div class="ph-sub">AI ASSISTANT · 选做模块 · 只读，本期仅预留接口</div>
+      </div>
+      <div class="ph-act">
+        <span class="chip" id="aiChip">未启用</span>
+        <span class="chip">只读账号 ai_readonly</span>
+      </div>
+    </div>
+    <div class="pb grow">
+      <div class="card" style="flex:none">
+        <div class="ai-head">
+          <div class="ai-badge">RESERVED</div>
+          <div class="ai-txt">
+            <b>自然语言查询（NL2SQL）· 预留入口</b>
+            <span>接口 <code>/api/ai/overview</code> 已留好；开关未打开时只展示只读样例数据。
+              AI 账号 <code>ai_readonly</code> 只能查询视图 <code>v_ai_stock_overview</code>，物理上改不了任何业务表；
+              建议结果的采纳/驳回走 <code>ai_suggestion.review_status</code>。</span>
+          </div>
+        </div>
+      </div>
+      <div class="cols even" style="margin-top:11px">
+        <div class="card">
+          <h3>只读视图样例 <small>v_ai_stock_overview · <span id="aiViewCount">—</span></small></h3>
+          <div class="in">
+            <table class="t">
+              <thead><tr><th>零件</th><th>名称</th><th>仓库</th><th class="r">数量</th><th class="r">安全库存</th><th>低于安全线</th><th class="r">无动碰</th></tr></thead>
+              <tbody id="aiViewRows"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card">
+          <h3>AI 调用日志 / 建议 <small>ai_request_log · ai_suggestion</small></h3>
+          <div class="in">
+            <table class="t">
+              <thead><tr><th>场景</th><th>提问</th><th class="r">耗时</th><th class="r">Token</th></tr></thead>
+              <tbody id="aiLogRows"></tbody>
+            </table>
+            <table class="t" style="margin-top:10px">
+              <thead><tr><th>建议类型</th><th>内容</th><th class="r">置信度</th><th>状态</th></tr></thead>
+              <tbody id="aiSugRows"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
 </main>
 
 <!-- ================= 通用弹窗（新增/编辑/盘点共用） ================= -->

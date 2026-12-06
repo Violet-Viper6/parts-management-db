@@ -110,8 +110,31 @@ def main():
         chk("消耗报表有行", pg.locator("#repCons tr").count() >= 1, pg.locator("#repCons tr").count())
         chk("消耗月份已填", pg.input_value("#repYm") != "", pg.input_value("#repYm"))
 
-        print("\n[10] 无脚本异常")
+        print("\n[10] 导航扩展入口：AI 助手 / 退出登录")
+        pg.goto(BASE + "/?demo=nav&noanim=1", wait_until="networkidle"); pg.wait_for_timeout(600)
+        chk("导航共 8 个入口 + 圆盘", pg.locator("#icoWrap .ico").count() == 9,
+            pg.locator("#icoWrap .ico").count())
+        labels = pg.eval_on_selector_all("#icoWrap .ico", "els=>els.map(e=>e.getAttribute('aria-label'))")
+        chk("导航含「AI 助手」", "AI 助手" in labels, labels)
+        chk("导航含「退出登录」", "退出登录" in labels, labels)
+
+        pg.goto(BASE + "/?demo=panel:ai&noanim=1", wait_until="networkidle"); pg.wait_for_timeout(900)
+        chk("AI 面板可见", pg.is_visible(".panel[data-k=ai]"))
+        chk("AI 只读视图有行", pg.locator("#aiViewRows tr").count() >= 1, pg.locator("#aiViewRows tr").count())
+        chk("AI 调用日志有行", pg.locator("#aiLogRows tr").count() >= 1)
+        chk("AI 建议有行", pg.locator("#aiSugRows tr").count() >= 1)
+        chk("AI 面板标注「未启用」", "未启用" in pg.inner_text("#aiChip"), pg.inner_text("#aiChip"))
+
+        print("\n[11] 无脚本异常")
         chk("页面无 JS 报错", len(errs) == 0, errs)
+
+        print("\n[12] 退出登录")
+        pg.goto(BASE + "/?demo=nav&noanim=1", wait_until="networkidle"); pg.wait_for_timeout(500)
+        pg.click("#icoWrap .ico[aria-label='退出登录']")
+        pg.wait_for_timeout(1600)
+        chk("点退出登录回到 /login", "/login" in pg.url, pg.url)
+        pg.goto(BASE + "/", wait_until="domcontentloaded"); pg.wait_for_timeout(600)
+        chk("退出后再访问 / 被弹回登录", "/login" in pg.url, pg.url)
 
         b.close()
 
