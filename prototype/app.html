@@ -96,17 +96,53 @@
   /* 不受过滤的锐利层（图标 + 文字） */
   .ico-wrap{position:fixed; inset:0; pointer-events:none}
 
-  /* ---- 中央圆盘：点阵（halftone）风格 ----
-     黑底上没有东西可"折射"，玻璃贴图只会糊成一个黑球。
-     改成网点图案 + 中心压暗 + 边缘渐隐，靠图案本身出体积，文字也压得住。 */
+  /* ---- 中央圆盘：CSS-only 液态玻璃 ----
+     参考 webtricks.dev/blog/liquid-glass-css 的五层拆法，去掉需要 SVG 的折射层：
+       ① Tint 底色 ② Frost 磨砂(blur+saturate+brightness) ③ 镜面边(不对称 inset shadow)
+       ④ Sheen 斜向光泽(::after + screen)
+     关键前提：玻璃背后必须有"光"可采样。纯黑底上任何玻璃都会塌成一个黑球，
+     所以导航层里额外放了一团 .disc-glow 作为光源。 */
   .disc{
     position:absolute; width:104px; height:104px; border-radius:50%;
-    background:
-      radial-gradient(circle, rgba(255,255,255,.32) 1px, rgba(255,255,255,0) 1.15px) 0 0 / 4.6px 4.6px,
-      radial-gradient(circle at 50% 42%, rgba(26,24,22,.88) 0%, rgba(17,16,15,.94) 50%, rgba(12,11,10,.62) 76%, rgba(12,11,10,0) 100%);
-    -webkit-mask: radial-gradient(circle, #000 52%, rgba(0,0,0,.78) 74%, rgba(0,0,0,.30) 91%, transparent 100%);
-            mask: radial-gradient(circle, #000 52%, rgba(0,0,0,.78) 74%, rgba(0,0,0,.30) 91%, transparent 100%);
+    isolation:isolate;
+    background:linear-gradient(135deg,
+      rgba(255,255,255,.22) 0%,
+      rgba(255,255,255,.09) 32%,
+      rgba(255,255,255,.03) 60%,
+      rgba(255,255,255,.13) 100%);
+    -webkit-backdrop-filter:blur(10px) saturate(175%) brightness(1.14);
+            backdrop-filter:blur(10px) saturate(175%) brightness(1.14);
+    border:1px solid rgba(255,255,255,.22);
+    box-shadow:
+      0 18px 44px -14px rgba(0,0,0,.85),
+      inset 0 1px 1px rgba(255,255,255,.60),
+      inset 0 -1px 1px rgba(255,255,255,.30),
+      inset 1px 0 1px rgba(255,255,255,.18),
+      inset -1px 0 1px rgba(255,255,255,.18);
     will-change:transform;
+  }
+  /* ④ 斜向光泽：压在 tint 之上、文字之下 */
+  .disc::after{
+    content:''; position:absolute; inset:0; border-radius:inherit;
+    z-index:-1; pointer-events:none;
+    background:linear-gradient(135deg,
+      rgba(255,255,255,.38) 0%,
+      rgba(255,255,255,.10) 26%,
+      rgba(255,255,255,0) 56%);
+    mix-blend-mode:screen;
+  }
+  /* 光源：玻璃要采样的那一团光，跟着圆盘一起定位 */
+  .disc-glow{
+    position:absolute; width:360px; height:360px; border-radius:50%;
+    pointer-events:none; filter:blur(14px); opacity:.95;
+    background:
+      radial-gradient(circle at 64% 36%, rgba(255,138,42,.22), rgba(255,138,42,0) 42%),
+      radial-gradient(circle at 38% 68%, rgba(72,118,255,.15), rgba(72,118,255,0) 46%),
+      radial-gradient(circle at 52% 50%, rgba(255,255,255,.07), rgba(255,255,255,0) 52%);
+  }
+  /* 不支持 backdrop-filter 时退化成半实心，不能变成透明洞 */
+  @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+    .disc{background:rgba(28,26,24,.92)}
   }
 
   /* ---- 业务玻璃小圆 ---- */
@@ -140,7 +176,7 @@
   }
   .disc-word{
     font-size:10.5px; font-weight:700; letter-spacing:.30em; text-indent:.30em;
-    color:rgba(255,255,255,.80); text-shadow:0 1px 10px rgba(0,0,0,.6);
+    color:#fff; text-shadow:0 1px 3px rgba(0,0,0,.65), 0 2px 14px rgba(0,0,0,.5);
   }
   .disc-label{
     position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
@@ -154,10 +190,10 @@
   .disc-hint{
     position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
     width:130px; text-align:center; opacity:0;
-    font-size:9px; letter-spacing:.22em; color:rgba(255,255,255,.42);
+    font-size:9px; letter-spacing:.22em; color:rgba(255,255,255,.68);
     line-height:1.9; pointer-events:none;
   }
-  .disc-hint b{display:block; color:rgba(255,255,255,.62); font-weight:600; letter-spacing:.24em}
+  .disc-hint b{display:block; color:rgba(255,255,255,.85); font-weight:600; letter-spacing:.24em}
 
   /* ---- 圆盘的描边：白色细环 + 一段缓慢旋转的橙色弧 ---- */
   .disc-ring{
@@ -927,6 +963,9 @@
     </defs>
   </svg>
 
+  <!-- 光源：圆盘背后那团光，玻璃靠它才有东西可采样 -->
+  <div class="disc-glow" id="discGlow"></div>
+
   <!-- 玻璃圆盘（不参与 goo 过滤，否则半透明会被削掉） -->
   <div class="disc" id="discBlob"></div>
 
@@ -1099,6 +1138,8 @@ function layout() {
     el.style.left = (MX - halfD) + 'px';
     el.style.top  = (MY - halfD) + 'px';
   });
+  const g = document.getElementById('discGlow');
+  if (g) { g.style.left = (MX - 180) + 'px'; g.style.top = (MY - 180) + 'px'; }
 
   NAV.forEach(n => {
     const it = items[n.key];
