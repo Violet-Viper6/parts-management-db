@@ -1039,39 +1039,18 @@ const ROLE = ROLES[roleKey];
 const can = k => ROLE.allow.indexOf(k) !== -1;
 
 /* ==========================================================================
-   动效预设 —— 用 ?anim=a|b 现场对比，默认 b
-   a 工业仪表：无回弹、快、稳（保留为备选，?anim=a 可切）
-   b 液态弹性：收敛版回弹，Q 弹（当前默认，阶段 4 基线）
+   动效参数（定稿：液态弹性）。应用内不提供切换，改这里就是改全局。
    ========================================================================== */
-const ANIM_RAW = (qs.get('anim') || 'b').toLowerCase();
-const ANIM_ALL = {
-  /* 备选：工业仪表 —— 无回弹，快、稳。?anim=a 切换 */
-  a: {
-    label: '工业仪表',
-    panelIn:  { from:{ scale:.965, opacity:0 },
-                to:{ scale:1, opacity:1, duration:.42, ease:'power4.out' } },
-    panelOut: { to:{ scale:1.012, opacity:0, duration:.2, ease:'power2.in' } },
-    kid:      { from:{ y:10, opacity:0 },
-                to:{ y:0, opacity:1, duration:.34, stagger:.018, delay:.05, ease:'power3.out' } },
-    fill:     { duration:.7, delay:.18, ease:'power3.out', stagger:.045 },
-    bubble:   { duration:.5,  ease:'power3.out', stagger:.045, fromScale:.2 },
-    disc:     { duration:.45, ease:'power3.out' },
-  },
-  /* 默认：液态弹性 —— 收敛版 Q 弹（阶段 4 基线） */
-  b: {
-    label: '液态弹性',
-    panelIn:  { from:{ scale:.9, opacity:0 },
-                to:{ scale:1, opacity:1, duration:.92, ease:'elastic.out(1,.78)' } },
-    panelOut: { to:{ scale:.94, opacity:0, duration:.3, ease:'back.in(1.8)' } },
-    kid:      { from:{ y:16, opacity:0 },
-                to:{ y:0, opacity:1, duration:.5, stagger:.035, delay:.18, ease:'back.out(1.6)' } },
-    fill:     { duration:.9, delay:.28, ease:'power3.out', stagger:.06 },
-    bubble:   { duration:.86, ease:'elastic.out(1,.62)', stagger:.055, fromScale:.18 },
-    disc:     { duration:.8,  ease:'elastic.out(1,.7)' },
-  },
+const FX = {
+  panelIn:  { from:{ scale:.9, opacity:0 },
+              to:{ scale:1, opacity:1, duration:.92, ease:'elastic.out(1,.78)' } },
+  panelOut: { to:{ scale:.94, opacity:0, duration:.3, ease:'back.in(1.8)' } },
+  kid:      { from:{ y:16, opacity:0 },
+              to:{ y:0, opacity:1, duration:.5, stagger:.035, delay:.18, ease:'back.out(1.6)' } },
+  fill:     { duration:.9, delay:.28, ease:'power3.out', stagger:.06 },
+  bubble:   { duration:.86, ease:'elastic.out(1,.62)', stagger:.055, fromScale:.18 },
+  disc:     { duration:.8,  ease:'elastic.out(1,.7)' },
 };
-const ANIM_KEY = ANIM_ALL[ANIM_RAW] ? ANIM_RAW : 'b';
-const ANIM = ANIM_ALL[ANIM_KEY];
 
 /* ---------------- 几何参数 ---------------- */
 const DISC_CLOSED = 104;
@@ -1204,9 +1183,9 @@ function openNav() {
   NAV.forEach(n => { const it = items[n.key]; gsap.killTweensOf([it.blob, it.ico]); });
 
   /* 圆盘 + 描边 + 点击热区一起放大（热区不跟着放大的话，点大盘边缘会"没反应"） */
-  gsap.to(discBlob, { scale: DISC_OPEN_SCALE, ...ANIM.disc, overwrite: true });
-  gsap.to(discRing, { scale: DISC_OPEN_SCALE, ...ANIM.disc, overwrite: true });
-  gsap.to(discHit,  { scale: DISC_OPEN_SCALE, ...ANIM.disc, overwrite: true });
+  gsap.to(discBlob, { scale: DISC_OPEN_SCALE, ...FX.disc, overwrite: true });
+  gsap.to(discRing, { scale: DISC_OPEN_SCALE, ...FX.disc, overwrite: true });
+  gsap.to(discHit,  { scale: DISC_OPEN_SCALE, ...FX.disc, overwrite: true });
 
   /* MENU 字样先撤；提示语延后出现，且只有"确实没在悬停"时才出 */
   gsap.to(discWord, { opacity: 0, scale: .86, duration: .16, ease: 'power2.in', overwrite: true });
@@ -1218,10 +1197,10 @@ function openNav() {
   /* 6 个球：从圆心"胀"出来，goo 会让它们和圆盘连成一片 */
   NAV.forEach((n, i) => {
     const it = items[n.key];
-    const d = i * ANIM.bubble.stagger;
-    const from = { x: 0, y: 0, scale: ANIM.bubble.fromScale, opacity: 0 };
+    const d = i * FX.bubble.stagger;
+    const from = { x: 0, y: 0, scale: FX.bubble.fromScale, opacity: 0 };
     const to   = { x: it.dx, y: it.dy, scale: 1, opacity: 1,
-                   duration: ANIM.bubble.duration, ease: ANIM.bubble.ease, delay: d, overwrite: true };
+                   duration: FX.bubble.duration, ease: FX.bubble.ease, delay: d, overwrite: true };
     gsap.fromTo(it.blob, from, to);
     gsap.fromTo(it.ico,  from, to);
   });
@@ -1315,7 +1294,7 @@ function openPanel(key) {
   if (prev && prev !== panel) {
     gsap.killTweensOf(prev);
     gsap.to(prev, {
-      ...ANIM.panelOut.to, overwrite: true,
+      ...FX.panelOut.to, overwrite: true,
       onComplete: () => { prev.classList.remove('on'); prev.style.display = 'none'; }
     });
   }
@@ -1325,8 +1304,8 @@ function openPanel(key) {
   panel.style.display = 'flex';
 
   gsap.killTweensOf(panel);
-  gsap.fromTo(panel, { ...ANIM.panelIn.from }, {
-    ...ANIM.panelIn.to, overwrite: true,
+  gsap.fromTo(panel, { ...FX.panelIn.from }, {
+    ...FX.panelIn.to, overwrite: true,
     onComplete: () => { gsap.set(panel, { clearProps: 'transform' }); }
   });
 
@@ -1334,14 +1313,14 @@ function openPanel(key) {
   const kids = panel.querySelectorAll('.kpi, .card, .tabs .tab');
   if (kids.length) {
     gsap.killTweensOf(kids);
-    gsap.fromTo(kids, { ...ANIM.kid.from }, { ...ANIM.kid.to, overwrite: true });
+    gsap.fromTo(kids, { ...FX.kid.from }, { ...FX.kid.to, overwrite: true });
   }
 
   /* 报表 / 总览 的条形图 */
   const fills = panel.querySelectorAll('.fill');
   if (fills.length) {
     fills.forEach(f => { f.style.width = '0%'; });
-    gsap.to(fills, { width: (i, t) => t.dataset.w + '%', ...ANIM.fill, overwrite: true });
+    gsap.to(fills, { width: (i, t) => t.dataset.w + '%', ...FX.fill, overwrite: true });
   }
 }
 
@@ -1351,7 +1330,7 @@ function closePanel() {
   activePanel = null;
   gsap.killTweensOf(p);
   gsap.to(p, {
-    ...ANIM.panelOut.to, overwrite: true,
+    ...FX.panelOut.to, overwrite: true,
     onComplete: () => { p.classList.remove('on'); p.style.display = 'none'; }
   });
 }
@@ -1519,8 +1498,7 @@ if (NOANIM || !HAS_GSAP) {
 /* 供外部脚本 / 控制台调试 */
 window.APP = {
   openNav, closeNav, toggleNav, openPanel, closePanel,
-  get state() { return { navOpen, panel: activePanel && activePanel.dataset.k, role: roleKey, MX, MY }; },
-  get anim() { return { key: ANIM_KEY, label: ANIM.label }; }
+  get state() { return { navOpen, panel: activePanel && activePanel.dataset.k, role: roleKey, MX, MY }; }
 };
 </script>
 </body>

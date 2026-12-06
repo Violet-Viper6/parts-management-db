@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>零件管理系统 · 业务台</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+</head>
+<body>
+
+<!-- ================= 开场橙幕（接住登录页） ================= -->
+<div class="veil" id="veil"></div>
+
+<!-- ================= 顶栏 ================= -->
+<header class="topbar">
+  <div class="brand" id="brand">
+    <span class="dot"></span>
+    <span class="cn">零件管理系统</span>
+    <span class="sep">/</span>
+    <span class="en">PARTS DATABASE</span>
+  </div>
+  <!-- MENU 本体在导航层里（需要和玻璃球同一坐标系） -->
+</header>
+
+<!-- ================= 欢迎页 ================= -->
+<div class="welcome" id="welcome">
+  <div class="wl-left">
+    <div class="wl-eyebrow"><i></i>已登录 · AUTHENTICATED</div>
+    <h1 class="wl-title">
+      <span id="wlGreet">欢迎回来</span><br>
+      <span class="name" id="wlName">管理员</span>
+    </h1>
+    <div class="wl-line" id="wlLine"></div>
+    <div class="wl-role" id="wlRole"></div>
+    <div class="wl-hint" id="wlHint">
+      <span class="arrow"></span>
+      点击右上角 <b>MENU</b> 展开业务模块
+    </div>
+  </div>
+
+  <aside class="wl-perm" id="wlPerm">
+    <h3>我的权限 <em>ACCESS MATRIX</em></h3>
+    <div id="wlPermList"></div>
+    <div class="foot" id="wlPermFoot"></div>
+  </aside>
+</div>
+
+<!-- ================= 业务面板 ================= -->
+<main class="stage" id="stage">
+
+  <!-- ① 总览 -->
+  <section class="panel" data-k="dashboard">
+    <div class="ph">
+      <div>
+        <h2>总览</h2>
+        <div class="ph-sub">DASHBOARD · 库存与单据实时概况</div>
+      </div>
+      <div class="ph-act">
+        <span class="chip" id="dashYm">—</span>
+        <button class="btn" id="dashRefresh">刷新</button>
+      </div>
+    </div>
+    <div class="pb">
+      <div class="kpis">
+        <div class="kpi"><div class="k">库存总值</div><div class="v" id="kStockValue">—</div><div class="n">v_stock_value 汇总</div></div>
+        <div class="kpi warn"><div class="k">低于安全库存</div><div class="v" id="kBelow">—</div><div class="n">仓×零件 需补货</div></div>
+        <div class="kpi"><div class="k">待审核领用</div><div class="v" id="kPending">—</div><div class="n">requisition 待审核</div></div>
+        <div class="kpi"><div class="k">本月消耗</div><div class="v" id="kMonthCost">—</div><div class="n">v_consumption_monthly</div></div>
+      </div>
+      <div class="cols">
+        <div class="card">
+          <h3>最近库存流水 <small>stock_log · 最新 6 条</small></h3>
+          <div class="in">
+            <table class="t">
+              <thead><tr><th>时间</th><th>零件</th><th>类型</th><th class="r">变动</th><th class="r">结存</th><th>操作人</th></tr></thead>
+              <tbody id="dashFlow"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card">
+          <h3>待办 <small>requisition · 待审核</small></h3>
+          <div class="in">
+            <ul class="todo" id="dashTodo"></ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="cols even" style="margin-top:11px">
+        <div class="card">
+          <h3>库存预警 <small>v_part_stock · below_safety = 1</small></h3>
+          <div class="in">
+            <table class="t">
+              <thead><tr><th>零件</th><th>名称</th><th class="r">当前</th><th class="r">安全线</th><th class="r">缺口</th></tr></thead>
+              <tbody id="dashAlerts"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card">
+          <h3>本月消耗 Top <small>v_consumption_monthly</small></h3>
+          <ul class="bars" id="dashTop"></ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ② 基础数据 -->
+  <section class="panel" data-k="master">
+    <div class="ph">
+      <div>
+        <h2>基础数据</h2>
+        <div class="ph-sub">MASTER DATA · 仓库 / 类别 / 零件 / 供应商 / 供应价 / BOM</div>
+      </div>
+      <div class="ph-act">
+        <span class="chip" id="masterChip">part / warehouse / supplier</span>
+      </div>
+    </div>
+    <div class="pb grow">
+      <div class="tabs" id="masterTabs">
+        <div class="tab on" data-tab="parts">零件</div>
+        <div class="tab" data-tab="warehouses">仓库</div>
+        <div class="tab" data-tab="categories">类别</div>
+        <div class="tab" data-tab="suppliers">供应商</div>
+        <div class="tab" data-tab="supplies">供应价</div>
+        <div class="tab" data-tab="bom">BOM</div>
+      </div>
+      <div class="card">
+        <h3 id="masterTitle">零件主数据</h3>
+        <div id="masterBody"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ③ 采购 -->
+  <section class="panel" data-k="purchase">
+    <div class="ph">
+      <div>
+        <h2>采购</h2>
+        <div class="ph-sub">PURCHASE · 比价 / 下单 / 到货入库</div>
+      </div>
+      <div class="ph-act">
+        <span class="chip hot" id="poChip">—</span>
+        <button class="btn pri" id="poNew">新建采购单</button>
+      </div>
+    </div>
+    <div class="pb">
+      <div class="cols">
+        <div class="card">
+          <h3>采购单 <small>purchase_order · 点一行查看明细</small></h3>
+          <div class="in">
+            <table class="t">
+              <thead><tr><th>单号</th><th>供应商</th><th class="r">金额</th><th class="r">已收/订购</th><th>下单日</th><th>状态</th></tr></thead>
+              <tbody id="poRows"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card">
+          <h3>比价 <small>supply · v_supply_latest</small></h3>
+          <div style="padding:12px 14px 0">
+            <select class="q" id="cmpPart" style="width:100%"></select>
+          </div>
+          <ul class="cmp" id="cmpList"></ul>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:16px">
+        <h3>到货入库 <small>sp_receive_purchase · 一个事务内改库存 + 写流水</small></h3>
+        <div class="toolbar" style="padding:10px 14px 0">
+          <select class="q" id="rcvOrder" style="min-width:340px"></select>
+          <button class="btn" id="rcvDo">确认入库 · 写流水</button>
+          <button class="btn" id="poCancel">取消该单</button>
+          <span class="tip">实收数量可修改；已收完的行不再显示输入框</span>
+        </div>
+        <div class="in">
+          <table class="t">
+            <thead><tr><th>零件</th><th>名称</th><th class="r">订购</th><th class="r">已收</th><th class="r">本次实收</th><th>入库仓</th></tr></thead>
+            <tbody id="rcvItems"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ④ 领用 -->
+  <section class="panel" data-k="requisition">
+    <div class="ph">
+      <div>
+        <h2>领用</h2>
+        <div class="ph-sub">REQUISITION · 申请 / 审核 / 发料扣账</div>
+      </div>
+      <div class="ph-act">
+        <span class="chip hot" id="reqChip">—</span>
+        <button class="btn pri" id="reqNew">新建领用单</button>
+      </div>
+    </div>
+    <div class="pb grow">
+      <div class="cols">
+        <div class="card">
+          <h3>领用单 <small>requisition · 点一行看明细</small></h3>
+          <div class="in">
+            <table class="t">
+              <thead><tr><th>单号</th><th>工单/设备</th><th>申请人</th><th class="r">金额</th><th>申请时间</th><th>状态</th></tr></thead>
+              <tbody id="reqRows"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card">
+          <h3>明细 <small>req_item</small></h3>
+          <div id="reqDetail"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ⑤ 库存 -->
+  <section class="panel" data-k="stock">
+    <div class="ph">
+      <div>
+        <h2>库存</h2>
+        <div class="ph-sub">STOCK · 多仓分布 / 预警 / 盘点</div>
+      </div>
+      <div class="ph-act">
+        <span class="chip hot" id="stkChip">—</span>
+        <button class="btn" id="stkCheck">盘点</button>
+      </div>
+    </div>
+    <div class="pb grow">
+      <div class="card" id="stkAlert" style="flex:none;display:none;border-color:#4a2a10;background:#1a1209">
+        <div style="padding:13px 18px;display:flex;align-items:center;gap:12px;font-size:12px">
+          <span style="width:6px;height:6px;background:var(--warn);border-radius:50%;flex:none"></span>
+          <span style="flex:1;color:#e8c9a4" id="stkAlertTx"></span>
+          <button class="btn" style="padding:5px 12px;font-size:10px" onclick="document.querySelector('[data-k=purchase]') && window.APP && window.APP.openPanel('purchase')">去采购</button>
+        </div>
+      </div>
+      <div class="card">
+        <h3>多仓库存分布 <small>v_part_stock · <span id="stkCount">—</span></small></h3>
+        <div class="toolbar" style="padding:10px 14px 0">
+          <input class="q" id="stkKw" placeholder="按零件编码 / 名称搜索，回车" style="width:260px">
+          <select class="q" id="stkWh" style="width:150px"></select>
+          <button class="btn" id="stkQuery">查询</button>
+        </div>
+        <div class="in">
+          <table class="t">
+            <thead><tr><th>零件</th><th>名称</th><th>仓库</th><th>类别</th><th class="r">当前数量</th><th class="r">安全库存</th><th>状态</th></tr></thead>
+            <tbody id="stkRows"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ⑥ 报表 -->
+  <section class="panel" data-k="report">
+    <div class="ph">
+      <div>
+        <h2>报表</h2>
+        <div class="ph-sub">REPORT · 消耗统计 / 库存资金占用</div>
+      </div>
+      <div class="ph-act">
+        <input class="q" id="repYm" type="month" style="width:140px">
+        <button class="btn" id="repGo">查询消耗</button>
+      </div>
+    </div>
+    <div class="pb grow">
+      <div class="cols even">
+        <div class="card">
+          <h3>按类别库存金额 <small>v_stock_value · 合计 <span id="repValueTotal">—</span></small></h3>
+          <ul class="bars" id="repValue"></ul>
+        </div>
+        <div class="card">
+          <h3>月度消耗 Top <small>v_consumption_monthly · <span id="repConsYm">—</span> · 合计 <span id="repConsTotal">—</span></small></h3>
+          <div class="in">
+            <table class="t">
+              <thead><tr><th>零件</th><th>名称</th><th class="r">消耗量</th><th class="r">金额</th></tr></thead>
+              <tbody id="repCons"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<!-- ================= 通用弹窗（新增/编辑/盘点共用） ================= -->
+<div class="modal-scrim" id="modalScrim">
+  <div class="modal">
+    <div class="modal-hd"><b id="modalTitle">表单</b><button type="button" id="modalX">×</button></div>
+    <div class="modal-bd" id="modalBody"></div>
+    <div class="modal-err" id="modalErr"></div>
+    <div class="modal-ft">
+      <button type="button" class="btn" id="modalCancel">取消</button>
+      <button type="button" class="btn pri" id="modalOk">确定</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 导航：液态玻璃 ================= -->
+<div class="nav-scrim" id="navScrim"></div>
+
+<div class="nav-layer" id="navLayer">
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <!-- goo：先把形状糊开，再用 alpha 对比拉回硬边，重叠处自然连成一片 -->
+      <filter id="goo" x="-60%" y="-60%" width="220%" height="220%"
+              color-interpolation-filters="sRGB">
+        <feGaussianBlur in="SourceGraphic" stdDeviation="8" result="blur"/>
+        <feColorMatrix in="blur" mode="matrix"
+                       values="1 0 0 0 0
+                               0 1 0 0 0
+                               0 0 1 0 0
+                               0 0 0 26 -11" result="goo"/>
+      </filter>
+    </defs>
+  </svg>
+
+  <!-- 光源：圆盘背后那团光，玻璃靠它才有东西可采样 -->
+  <div class="disc-glow" id="discGlow"></div>
+
+  <!-- 玻璃圆盘（不参与 goo 过滤，否则半透明会被削掉） -->
+  <div class="disc" id="discBlob"></div>
+
+  <!-- 玻璃主体（受 goo 过滤）：只有 6 个业务球 -->
+  <div class="goo-wrap" id="gooWrap">
+    <!-- 6 个 blob 由 JS 生成 -->
+  </div>
+
+  <!-- 锐利层：描边 / 文字 / 图标（不受过滤） -->
+  <div class="ico-wrap" id="icoWrap">
+    <div class="disc-ring" id="discRing"></div>
+    <div class="disc-txt" id="discTxt">
+      <span class="disc-word" id="discWord">MENU</span>
+      <span class="disc-label" id="discLabel"></span>
+      <span class="disc-hint" id="discHint"><b>SELECT</b>选择业务模块</span>
+    </div>
+    <!-- 6 个按钮由 JS 生成 -->
+  </div>
+</div>
+
+<!-- ================= 权限提示 ================= -->
+<div class="toast" id="toast">
+  <span class="ic">!</span>
+  <span class="tx"><b>提示</b><span id="toastMsg">—</span></span>
+</div>
+
+<!-- 会话信息：由 Flask 注入，前端不再写死角色/权限 -->
+<script>
+window.__SESSION__ = {
+  user: {{ user|tojson }},
+  perms: {{ perms|tojson }},
+  wperms: {{ wperms|tojson }},
+  scope: {{ scope|tojson }},
+  role_zh: {{ role_zh|tojson }},
+  role_en: {{ role_en|tojson }}
+};
+</script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/SplitText.min.js"></script>
+<script src="{{ url_for('static', filename='panels.js') }}"></script>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

@@ -1,0 +1,133 @@
+  @property --wipe { syntax: '<angle>'; inherits: false; initial-value: 90deg; }
+
+  :root{
+    --orange:#ff6a00;
+    --ink:#0f0f0f;
+    --fg:#f2efe9;
+    --dim:#8a857c;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    background:var(--ink); color:var(--fg);
+    font-family:"Helvetica Neue",-apple-system,Arial,"PingFang SC","Microsoft YaHei",sans-serif;
+    overflow:hidden; -webkit-font-smoothing:antialiased;
+  }
+
+  /* ============ 通用：标题揭示 ============ */
+  .title-line{position:relative; overflow:hidden; margin-bottom:12px; width:max-content; max-width:100%}
+  .title-line .text{
+    display:block; font-size:clamp(26px,3.9vw,56px); font-weight:800;
+    line-height:1.08; letter-spacing:-.03em; opacity:0;
+  }
+  .reveal-block{position:absolute; inset:0; transform:scaleX(0); transform-origin:left center}
+  .reveal-block.white{background:var(--fg)}
+  .reveal-block.orange{background:var(--orange)}
+
+  /* ============ ① 登录页（黑底，最先看到） ============ */
+  .gate{position:fixed; inset:0; z-index:10; background:var(--ink);
+        display:flex; flex-direction:column; padding:30px 52px}
+
+  /* 顶部不再是 MENU/CONTACT，而是真实的系统时间与地区 */
+  .gate-top{display:flex; justify-content:space-between; align-items:baseline;
+            font-size:12px; letter-spacing:.16em; color:var(--dim); opacity:0}
+  .gate-top .clock{color:var(--fg); font-size:14px; font-variant-numeric:tabular-nums}
+  .gate-top .sep{margin:0 10px; color:#3d3a34}
+
+  .gate-main{flex:1; display:grid; grid-template-columns:1.2fr 1fr; align-items:center; gap:60px}
+
+  .subtitle{margin-top:18px; font-size:14px; letter-spacing:.34em; color:var(--dim); opacity:0}
+
+  /* 登录卡片：替换掉原来的人像区域 */
+  .login-card{
+    justify-self:center; width:min(340px,100%);
+    padding:30px 28px 24px;
+    background:#151513; border:1px solid #262420;
+    opacity:0;
+  }
+  .login-card .card-title{font-size:12px; letter-spacing:.22em; color:var(--dim); margin-bottom:22px}
+  .login-card .card-title b{color:var(--fg); font-weight:600}
+  .field{display:block; margin-bottom:16px}
+  .field span{display:block; font-size:11px; letter-spacing:.18em; color:var(--dim); margin-bottom:7px}
+  .field input{
+    width:100%; padding:11px 12px; font-size:14px;
+    background:#0f0f0f; border:1px solid #2e2b26; color:var(--fg);
+    outline:none; transition:border-color .2s;
+  }
+  .field input:focus{border-color:var(--orange)}
+  .login-btn{
+    width:100%; margin-top:6px; padding:13px 0;
+    background:var(--orange); color:#fff; border:0; cursor:pointer;
+    font-size:13px; letter-spacing:.3em; text-indent:.3em;
+  }
+  .login-btn:disabled{opacity:.6; cursor:wait}
+  .login-card .tip{margin-top:14px; font-size:11px; color:#5f5a51; letter-spacing:.06em}
+  .login-card .err{margin-top:10px; font-size:11px; color:#ff5b4d; min-height:14px}
+  .gate-foot{font-size:11px; letter-spacing:.12em; color:#5f5a51; opacity:0}
+
+  /* ============ ② 橙色擦除层（最上层，擦入/擦出共用） ============ */
+  .wipe{
+    position:fixed; inset:0; z-index:999; display:none;
+    background:var(--orange);
+    align-items:center; justify-content:center; flex-direction:column; gap:32px;
+    /* 这层永远只是视觉遮罩，没有任何可点内容。
+       必须 pointer-events:none —— 否则即使被 mask 成全透明，它仍会盖住登录按钮吃掉点击。 */
+    pointer-events:none;
+
+    /* 以右下角为圆心，270°→360° 这一象限正好覆盖整屏。
+       --wipe = 90deg：全透明（看不到橙色）
+       --wipe = 0deg ：橙色铺满
+       所以 90→0 是"擦入"，0→90 是"擦出"，同一条动画用两次。 */
+    --wipe:90deg;
+    -webkit-mask:conic-gradient(from 270deg at 100% 100%, #0000 0deg var(--wipe), #000 var(--wipe) 360deg);
+            mask:conic-gradient(from 270deg at 100% 100%, #0000 0deg var(--wipe), #000 var(--wipe) 360deg);
+  }
+  /* 加载指示器：一排小黑方块（不是长条），由 JS 生成 */
+  .loader{display:flex; flex-direction:column; align-items:center; gap:26px}
+  .sq-row{position:relative; width:120px; height:16px}   /* 5×16px + 4×10px 间距 */
+  .sq{position:absolute; top:0; left:0; width:16px; height:16px; background:#111; opacity:0}
+  .loading-text{font-size:12px; letter-spacing:.42em; text-indent:.42em; color:#111}
+  .loading-text .char{display:inline-block}
+
+  /* ============ ③ 业务页（占位，阶段 4 再接数据库） ============ */
+  .app{position:fixed; inset:0; z-index:1; display:flex; flex-direction:column; opacity:0}
+  .app-top{display:flex; justify-content:space-between; align-items:center;
+           padding:18px 28px; border-bottom:1px solid #232119; opacity:0}
+  .app-top .brand{font-size:13px; letter-spacing:.18em}
+  .app-top .brand b{color:var(--orange)}
+  .app-top .who{font-size:12px; color:var(--dim)}
+  .app-top button{background:none; border:1px solid #33302a; color:var(--dim);
+                  padding:5px 12px; font-size:11px; cursor:pointer; margin-left:14px}
+  .app-body{flex:1; display:grid; grid-template-columns:200px 1fr; min-height:0}
+  .side{border-right:1px solid #232119; padding:22px 0}
+  .side li{list-style:none; padding:12px 24px; font-size:13px; color:var(--dim);
+           opacity:0; transform:translateX(-12px); cursor:pointer}
+  .side li.on{color:var(--fg); border-left:2px solid var(--orange); padding-left:22px}
+  .main{padding:28px; overflow:auto}
+  .main h2{font-size:18px; font-weight:600; margin-bottom:4px}
+  .main .sub{font-size:12px; color:var(--dim); margin-bottom:24px}
+  .cards{display:grid; grid-template-columns:repeat(3,1fr); gap:16px}
+  .stat-card{border:1px solid #262420; background:#151513; padding:20px}
+  .stat-card .k{font-size:11px; letter-spacing:.14em; color:var(--dim)}
+  .stat-card .v{font-size:30px; font-weight:700; margin:12px 0 6px; color:var(--fg)}
+  .stat-card .n{font-size:11px; color:#5f5a51}
+  .placeholder{margin-top:26px; font-size:12px; color:#5f5a51; line-height:1.9}
+
+  .hint{position:fixed; right:16px; bottom:12px; z-index:1000;
+        font-size:10px; letter-spacing:.2em; color:#5c5850; opacity:0; pointer-events:none}
+
+  /* GSAP 没加载成功 / 明确关闭动效时：所有"待动画"元素直接显示，保证页面可用 */
+  :is(.no-gsap, .no-anim) .gate-top,
+  :is(.no-gsap, .no-anim) .gate-foot,
+  :is(.no-gsap, .no-anim) .subtitle,
+  :is(.no-gsap, .no-anim) .login-card,
+  :is(.no-gsap, .no-anim) .card-title,
+  :is(.no-gsap, .no-anim) .field,
+  :is(.no-gsap, .no-anim) .login-btn,
+  :is(.no-gsap, .no-anim) .tip,
+  :is(.no-gsap, .no-anim) .title-line .text,
+  :is(.no-gsap, .no-anim) .app-top,
+  :is(.no-gsap, .no-anim) .stat-card,
+  :is(.no-gsap, .no-anim) .side li{
+    opacity:1 !important; transform:none !important;
+  }

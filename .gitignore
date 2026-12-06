@@ -17,6 +17,7 @@ mysql-data/
 # 环境变量与密钥（数据库密码、AI Key 都放这里，别提交）
 .env
 .env.*
+server/.session_key
 
 # 日志与临时文件
 *.log

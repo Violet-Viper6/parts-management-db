@@ -10,10 +10,10 @@
 | 阶段 | 内容 | 状态 |
 | --- | --- | --- |
 | 阶段 1 · 规划 | 了解需求、定架构方向、定环境/迁移方案 | ✅ 完成（2026-12-03 定稿） |
-| 阶段 2 · 设计 | 概念 E-R、逻辑模型与规范化、物理设计、建库脚本 | 🟡 产出完成，待你验收（文档 + ER + DDL，已实跑验证） |
+| 阶段 2 · 设计 | 概念 E-R、逻辑模型与规范化、物理设计、建库脚本 | ✅ 完成（实跑验证通过） |
 | 阶段 3 · 数据库对象 | 约束/索引/视图/触发器/存储过程/事务/权限 | ✅ 完成（4.4–4.10，联调通过） |
-| 阶段 4 · 应用最小闭环 | 登录、基础数据、领用发料、采购入库、报表 | ⬜ 未开始 |
-| 阶段 5 · AI（可选） | 自然语言查询、呆滞库存建议 | ⬜ 未开始 |
+| 阶段 4 · 应用最小闭环 | 登录、基础数据、领用发料、采购入库、报表 | ✅ 完成（接口 56 项 + 界面 45 项 + 链路 10 项自检全通过） |
+| 阶段 5 · AI（可选） | 自然语言查询、呆滞库存建议 | ⬜ 未开始（第 3 周决定） |
 | 阶段 6 · 测试与交付 | 测试、报告、答辩彩排、迁移演练 | ⬜ 未开始 |
 
 ## 目录结构
@@ -26,23 +26,61 @@
 ├─ specs/001-parts-db/
 │  ├─ spec.md                    ← 需求规格（要做什么，忠实于报告第 1–2 章）
 │  ├─ plan.md                    ← 技术方案与环境迁移方案（怎么做）
-│  └─ research.md                ← 环境/迁移/低成本托管调研（带来源）
+│  ├─ data-model.md              ← 逻辑模型 / 规范化 / 报告 4.2 表号对应
+│  ├─ er-diagram.md              ← E-R 图（Mermaid）
+│  ├─ ui-plan.md                 ← 页面清单 + 接口契约（前后端共同遵守）
+│  ├─ stage3-validation.md       ← 阶段 3 验证记录
+│  └─ stage4-validation.md       ← 阶段 4 验证记录（接口 / 界面 / 链路）
 ├─ docs/                         ← 报告模板原文件、决策记录
-├─ db/                           ← 建库脚本
-│  ├─ schema/                    ← 建表（含约束）
-│  ├─ seed/                      ← 测试数据
-│  ├─ objects/                   ← 视图/触发器/存储过程
-│  └─ queries/                   ← 常用查询 / 统计
-├─ server/                       ← 后端（Flask）
-└─ tests/                        ← 测试脚本
+├─ db/                           ← 数据库脚本
+│  ├─ schema/01_schema.sql       ← 建表（16 表 + 约束）
+│  ├─ objects/02~06_*.sql        ← 索引 / 视图 / 触发器 / 存储过程 / 权限
+│  └─ seed/07_seed.sql           ← 演示数据（可反复重置，账实一致）
+├─ server/                       ← 后端（Flask + PyMySQL + Jinja2 薄壳）
+│  ├─ app.py / db.py / security.py
+│  ├─ templates/                 ← login.html / app.html
+│  ├─ static/                    ← css / js（panels.js 负责面板取数）
+│  └─ tools/                     ← 自检脚本（smoke_test / ui_check / ui_flow / shots）
+└─ prototype/                    ← 界面原型与截图（shot-* 目录）
+```
+
+## 怎么跑起来（本机开发）
+
+1. 建虚拟环境并装两个依赖：
+   ```
+   python -m venv .venv
+   .venv\Scripts\python.exe -m pip install flask pymysql
+   ```
+2. 准备数据库（任选其一）：
+   - 已装 MySQL：按 `01→07` 顺序执行 `db/` 下脚本（`06_grant.sql` 用 root 跑）。
+   - 便携版：见 `specs/001-parts-db/plan.md` §2.3 / §2.7。
+3. 配 `server/.env`（不进 Git）：
+   ```
+   DB_HOST=127.0.0.1
+   DB_PORT=3306
+   DB_USER=app_user
+   DB_PASSWORD=app_local_demo
+   DB_NAME=parts_db
+   ```
+4. 启动：`cd server` → `..\.venv\Scripts\python.exe app.py` → 打开 <http://127.0.0.1:5000>。
+5. 演示账号（口令均为 `123456`）：`admin`（管理员）、`keeper1`（库管）、`buyer1`（采购）、`req1`（领料）、`sup1`（主管）。
+6. 想复位演示数据：重跑 `db/seed/07_seed.sql`（会清空 16 张表再灌数据）。
+
+## 自检脚本（阶段 4 起）
+
+```
+.venv\Scripts\python.exe server\tools\smoke_test.py   # 接口链路：56 项
+.venv\Scripts\python.exe server\tools\ui_check.py     # 界面渲染：45 项（需 Playwright + 本机 Edge）
+.venv\Scripts\python.exe server\tools\ui_flow.py      # 界面操作链路：建单→发料→新增主数据
+.venv\Scripts\python.exe server\tools\shots.py        # 逐面板截图到 prototype/shots-stage4/
 ```
 
 ## 怎么读这套文档
 
 1. 先读 `specs/001-parts-db/spec.md`，确认需求没有漏、没有多。
 2. 再读 `specs/001-parts-db/plan.md`，确认技术方向和「换电脑/答辩现场怎么跑起来」的方案。
-3. 两件事都确认后，进入阶段 2。方案有疑问先改文档，再动代码。
+3. 改功能先改 `ui-plan.md` 的接口契约，再动代码。
 
 ## 报告写作约束（重要）
 
-报告只写模板**已有**的章节（1–11 章），只补 **数据库系统部分**和模板里已经列出的空小节。**不新增前端章节，不写与数据库无关的设计解释。** 详见项目章程第 4 条。
+报告只写模板**已有**的章节（1–11 章），只补 **数据库系统部分**和模板里已经列出的空小节。**不新增前端章节，不写与数据库无关的设计解释。** 界面只在 5.6 放截图。详见项目章程第 4 条。

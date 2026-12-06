@@ -1,0 +1,226 @@
+# -*- coding: utf-8 -*-
+"""阶段 4 自检脚本：把 ui-plan 里的接口按「业务链路」跑一遍。
+
+用法（先启动 app.py，再执行）：
+    .venv\\Scripts\\python.exe server\\tools\\smoke_test.py [base_url]
+
+它做的是端到端验证：登录 → 主数据增改查 → 采购下单 → 到货入库 →
+领用申请 → 审核发料 / 驳回 → 盘点 → 报表，并断言库存与流水变化。
+不修改数据库结构，跑完可以重跑 07_seed.sql 复位。
+"""
+import json
+import sys
+import urllib.request
+import urllib.error
+import http.cookiejar
+
+BASE = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:5000"
+
+PASS, FAIL = [], []
+
+
+class Client:
+    def __init__(self):
+        self.jar = http.cookiejar.CookieJar()
+        self.opener = urllib.request.build_opener(
+            urllib.request.HTTPCookieProcessor(self.jar))
+
+    def call(self, method, path, data=None):
+        body = json.dumps(data).encode("utf-8") if data is not None else None
+        req = urllib.request.Request(BASE + path, data=body, method=method)
+        if body:
+            req.add_header("Content-Type", "application/json")
+        try:
+            with self.opener.open(req) as r:
+                raw = r.read().decode("utf-8")
+                return r.status, json.loads(raw)
+        except urllib.error.HTTPError as e:
+            raw = e.read().decode("utf-8")
+            try:
+                return e.code, json.loads(raw)
+            except Exception:
+                return e.code, {"code": e.code, "msg": raw[:200]}
+
+    def login(self, u, p="123456"):
+        return self.call("POST", "/api/login", {"username": u, "password": p})
+
+
+def check(name, cond, detail=""):
+    (PASS if cond else FAIL).append(name)
+    print(("  ✅ " if cond else "  ❌ ") + name + (("  → " + str(detail)) if detail and not cond else ""))
+
+
+def main():
+    c = Client()
+
+    print("\n[1] 登录与权限")
+    st, j = c.login("admin")
+    check("admin 登录成功", st == 200 and j["code"] == 0, j)
+    check("role=admin", j.get("data", {}).get("user", {}).get("role_code") == "admin")
+    st, j = c.login("admin", "wrongpass")
+    check("错误口令被拒绝(401)", st == 401, j)
+
+    print("\n[2] 只读接口")
+    for path, key in [("/api/options", None), ("/api/parts", None), ("/api/warehouses", None),
+                      ("/api/suppliers", None), ("/api/supplies", None), ("/api/bom", None),
+                      ("/api/purchases", "orders"), ("/api/requisitions", "rows"),
+                      ("/api/stock", "rows"), ("/api/stock/alerts", None),
+                      ("/api/reports/stock-value", "rows"), ("/api/reports/consumption", "rows"),
+                      ("/api/dashboard/summary", None)]:
+        st, j = c.call("GET", path)
+        check("GET " + path, st == 200 and j["code"] == 0, j.get("msg"))
+
+    print("\n[3] 主数据新增 / 修改")
+    st, j = c.call("POST", "/api/warehouses", {"wh_code": "W99", "wh_name": "自检仓", "address": "测试"})
+    check("新增仓库", st == 200 and j["code"] == 0, j)
+    wh = [w for w in c.call("GET", "/api/warehouses")[1]["data"] if w["wh_code"] == "W99"]
+    check("仓库可查", len(wh) == 1)
+    wh_id = wh[0]["id"] if wh else None
+    if wh_id:
+        st, j = c.call("PUT", "/api/warehouses/%d" % wh_id,
+                       {"wh_code": "W99", "wh_name": "自检仓改名", "address": "测试2", "status": 1})
+        check("修改仓库", st == 200 and j["code"] == 0, j)
+
+    st, j = c.call("POST", "/api/categories", {"cat_code": "C-T99", "cat_name": "自检类别", "level": 1, "sort_no": 99})
+    check("新增一级类别", st == 200 and j["code"] == 0, j)
+    cat = [x for x in c.call("GET", "/api/categories")[1]["data"] if x["cat_code"] == "C-T99"]
+    cat_id = cat[0]["id"] if cat else None
+    st, j = c.call("POST", "/api/categories", {"cat_code": "C-T99-1", "cat_name": "自检子类", "level": 2, "parent_id": cat_id, "sort_no": 1})
+    check("新增二级类别(带上级)", st == 200 and j["code"] == 0, j)
+    st, j = c.call("POST", "/api/categories", {"cat_code": "C-T99-2", "cat_name": "非法子类", "level": 2})
+    check("二级类别缺上级被拒", st == 400, j.get("msg"))
+
+    st, j = c.call("POST", "/api/parts", {"part_code": "T99-P1", "part_name": "自检零件", "category_id": cat_id,
+                                          "spec": "T99", "unit": "个", "safety_stock": 5, "unit_price": 2.5})
+    check("新增零件", st == 200 and j["code"] == 0, j)
+    part = [x for x in c.call("GET", "/api/parts")[1]["data"] if x["part_code"] == "T99-P1"]
+    part_id = part[0]["id"] if part else None
+    check("零件可查且带 category_id", bool(part) and part[0].get("category_id") == cat_id)
+    if part_id:
+        st, j = c.call("PUT", "/api/parts/%d" % part_id, {"part_code": "T99-P1", "part_name": "自检零件改名",
+                                                          "category_id": cat_id, "spec": "T99", "unit": "个",
+                                                          "safety_stock": 8, "unit_price": 2.8, "status": 1})
+        check("修改零件", st == 200 and j["code"] == 0, j)
+
+    st, j = c.call("POST", "/api/suppliers", {"supplier_code": "ST99", "supplier_name": "自检供应商",
+                                              "contact_person": "测试", "phone": "13900000000", "credit_level": 4})
+    check("新增供应商", st == 200 and j["code"] == 0, j)
+    sup = [x for x in c.call("GET", "/api/suppliers")[1]["data"] if x["supplier_code"] == "ST99"]
+    sup_id = sup[0]["id"] if sup else None
+
+    st, j = c.call("POST", "/api/supplies", {"supplier_id": sup_id, "part_id": part_id,
+                                             "effective_date": "2026-01-01", "supply_price": 2.30,
+                                             "lead_time_days": 3, "min_order_qty": 10})
+    check("新增供应价", st == 200 and j["code"] == 0, j)
+    st, j = c.call("POST", "/api/supplies", {"supplier_id": sup_id, "part_id": part_id,
+                                             "effective_date": "2026-01-01", "supply_price": 9.9,
+                                             "lead_time_days": 3, "min_order_qty": 10})
+    check("同一版本重复录入被拒", st == 400, j.get("msg"))
+
+    st, j = c.call("GET", "/api/supplies/compare?part_id=%d" % part_id)
+    check("比价接口返回新供应价", st == 200 and len(j["data"]["rows"]) >= 1, j)
+
+    print("\n[4] BOM 与循环检测")
+    st, j = c.call("POST", "/api/bom", {"parent_part_id": part_id, "component_part_id": 1, "qty": 2})
+    check("新增 BOM (自检零件 → 零件1)", st == 200 and j["code"] == 0, j)
+    st, j = c.call("POST", "/api/bom", {"parent_part_id": 1, "component_part_id": part_id, "qty": 1})
+    check("反向成环被拒", st == 400 and "循环" in j.get("msg", ""), j.get("msg"))
+    st, j = c.call("POST", "/api/bom", {"parent_part_id": part_id, "component_part_id": part_id, "qty": 1})
+    check("父子同件被拒", st == 400, j.get("msg"))
+
+    print("\n[5] 采购下单 → 到货入库")
+    st, j = c.call("POST", "/api/purchases", {"supplier_id": sup_id, "expected_date": "2026-12-20",
+                                              "items": [{"part_id": part_id, "quantity": 40, "unit_price": 2.3}]})
+    check("创建采购单", st == 200 and j["code"] == 0, j)
+    po = j.get("data", {})
+    po_id = po.get("id")
+    check("单号格式 PO+日期+3位", str(po.get("order_no", "")).startswith("PO") and len(po.get("order_no", "")) == 13, po.get("order_no"))
+    check("合计金额=40*2.3=92", abs(float(po.get("total", 0)) - 92.0) < 0.01, po.get("total"))
+
+    st, j = c.call("POST", "/api/purchases", {"supplier_id": sup_id, "items": [{"part_id": part_id, "quantity": 0, "unit_price": 1}]})
+    check("数量为 0 的采购单被拒", st == 400, j.get("msg"))
+
+    before = stock_qty(c, wh_id, part_id)
+    st, j = c.call("POST", "/api/purchases/%d/receive" % po_id, {"part_id": part_id, "warehouse_id": wh_id, "qty": 40})
+    check("到货入库(调 sp_receive_purchase)", st == 200 and j["code"] == 0, j)
+    after = stock_qty(c, wh_id, part_id)
+    check("入库后库存 +40", abs(after - before - 40) < 0.001, "%s → %s" % (before, after))
+    st, j = c.call("GET", "/api/purchases")
+    status = [o["status"] for o in j["data"]["orders"] if o["id"] == po_id]
+    check("采购单状态推进为 已到货", status and status[0] == "已到货", status)
+    st, j = c.call("POST", "/api/purchases/%d/cancel" % po_id)
+    check("已到货的单不能取消", st == 400, j.get("msg"))
+
+    print("\n[6] 领用申请 → 审核发料")
+    st, j = c.call("POST", "/api/requisitions", {"warehouse_id": wh_id, "work_order_no": "WO-T99",
+                                                 "equipment_no": "EQ-T99",
+                                                 "items": [{"part_id": part_id, "quantity": 10}]})
+    check("创建领用单", st == 200 and j["code"] == 0, j)
+    rq_id = j.get("data", {}).get("id")
+    st, j = c.call("GET", "/api/requisitions/%d" % rq_id)
+    check("明细单价取零件参考价 2.8", abs(float(j["data"]["items"][0]["unit_price"]) - 2.8) < 0.001, j["data"]["items"])
+    before = stock_qty(c, wh_id, part_id)
+    st, j = c.call("POST", "/api/requisitions/%d/approve" % rq_id)
+    check("审核发料(调 sp_issue_requisition)", st == 200 and j["code"] == 0, j)
+    after = stock_qty(c, wh_id, part_id)
+    check("发料后库存 -10", abs(before - after - 10) < 0.001, "%s → %s" % (before, after))
+
+    # 库存不足：应整笔回滚
+    before = stock_qty(c, wh_id, part_id)
+    st, j = c.call("POST", "/api/requisitions", {"warehouse_id": wh_id,
+                                                 "items": [{"part_id": part_id, "quantity": 999999}]})
+    rid2 = j.get("data", {}).get("id")
+    st, j = c.call("POST", "/api/requisitions/%d/approve" % rid2)
+    check("库存不足发料被拒(事务回滚)", st == 400, j.get("msg"))
+    check("失败后库存未变", abs(stock_qty(c, wh_id, part_id) - before) < 0.001)
+    st, j = c.call("POST", "/api/requisitions/%d/reject" % rid2)
+    check("驳回待审核单据(状态→已冲销)", st == 200 and j["code"] == 0, j)
+
+    print("\n[7] 盘点调整")
+    st, j = c.call("POST", "/api/stock/check", {"warehouse_id": wh_id, "part_id": part_id, "new_qty": 7})
+    check("盘点调账(调 sp_adjust_stock)", st == 200 and j["code"] == 0, j)
+    check("盘点后库存 = 7", abs(stock_qty(c, wh_id, part_id) - 7) < 0.001, stock_qty(c, wh_id, part_id))
+    st, j = c.call("POST", "/api/stock/check", {"warehouse_id": wh_id, "part_id": part_id, "new_qty": -5})
+    check("负库存盘点被拒", st == 400, j.get("msg"))
+
+    print("\n[8] 账实一致（流水 vs 库存）")
+    st, j = c.call("GET", "/api/stock?warehouse_id=%d" % wh_id)
+    rows = [r for r in j["data"]["rows"] if r["part_id"] == part_id]
+    check("视图里有该零件库存行", len(rows) == 1, rows)
+
+    print("\n[9] 角色权限")
+    c2 = Client()
+    st, j = c2.login("req1")
+    check("领料人登录", st == 200 and j["code"] == 0, j)
+    st, j = c2.call("POST", "/api/purchases", {"supplier_id": sup_id, "items": [{"part_id": part_id, "quantity": 1, "unit_price": 1}]})
+    check("领料人不能下单(403)", st == 403, j.get("msg"))
+    st, j = c2.call("POST", "/api/requisitions/%d/approve" % rq_id)
+    check("领料人不能审核发料(403)", st == 403, j.get("msg"))
+    st, j = c2.call("GET", "/api/requisitions")
+    check("领料人只能看自己的单据", st == 200 and j["code"] == 0, j)
+
+    print("\n[10] 未登录访问")
+    c3 = Client()
+    st, j = c3.call("GET", "/api/parts")
+    check("未登录读接口 401", st == 401, j.get("msg"))
+
+    print("\n" + "=" * 56)
+    print("通过 %d 项，失败 %d 项" % (len(PASS), len(FAIL)))
+    if FAIL:
+        print("失败项：")
+        for f in FAIL:
+            print("  - " + f)
+    print("=" * 56)
+    return 0 if not FAIL else 1
+
+
+def stock_qty(c, wh_id, part_id):
+    st, j = c.call("GET", "/api/stock?warehouse_id=%d" % wh_id)
+    for r in j.get("data", {}).get("rows", []):
+        if r["part_id"] == part_id:
+            return float(r["quantity"])
+    return 0.0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

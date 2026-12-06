@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>零件管理系统 · 登录与转场</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="{{ url_for('static', filename='login.css') }}">
+</head>
+<body>
+
+<!-- ③ 业务页（最底层，登录成功后才露出来） -->
+<div class="app" id="app">
+  <div class="app-top">
+    <div class="brand">PARTS <b>MANAGEMENT</b> · 零件管理系统</div>
+    <div class="who">
+      <span id="whoName">admin</span> · 系统管理员
+      <button id="logoutBtn">退出登录</button>
+    </div>
+  </div>
+  <div class="app-body">
+    <ul class="side">
+      <li class="on">仪表盘</li>
+      <li>库存查询</li>
+      <li>采购入库</li>
+      <li>领用发料</li>
+      <li>报表中心</li>
+    </ul>
+    <div class="main">
+      <h2>仪表盘</h2>
+      <div class="sub">业务页面占位 · 阶段 4 按 ui-plan.md 接入真实数据</div>
+      <div class="cards">
+        <div class="stat-card"><div class="k">库存总值</div><div class="v">—</div><div class="n">来自视图 v_stock_value</div></div>
+        <div class="stat-card"><div class="k">低于安全库存</div><div class="v">—</div><div class="n">来自视图 v_part_stock</div></div>
+        <div class="stat-card"><div class="k">待审核领用</div><div class="v">—</div><div class="n">来自 requisition 表</div></div>
+      </div>
+      <div class="placeholder">
+        这里只放结构占位，没有编任何数据。<br>
+        阶段 4 会把库存查询、领用发料、采购入库等页面按数据库视图 / 存储过程接上。
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ① 登录页 -->
+<section class="gate" id="gate">
+  <div class="gate-top">
+    <div><span class="clock" id="clock">--:--:--</span><span class="sep">/</span><span id="dateStr">----.--.--</span></div>
+    <div id="region">LOCATING…</div>
+  </div>
+
+  <div class="gate-main">
+    <div class="gate-left">
+      <div class="title-line">
+        <span class="text">PARTS MANAGEMENT</span>
+        <span class="reveal-block orange"></span>
+        <span class="reveal-block white"></span>
+      </div>
+      <div class="title-line">
+        <span class="text">DATABASE SYSTEM</span>
+        <span class="reveal-block orange"></span>
+        <span class="reveal-block white"></span>
+      </div>
+      <p class="subtitle">零件管理系统数据库 · 课程设计</p>
+    </div>
+
+    <form class="login-card" id="loginForm" autocomplete="off">
+      <div class="card-title"><b>用户登录</b> / SIGN IN</div>
+      <label class="field"><span>账号 USERNAME</span><input id="username" type="text" value="admin" placeholder="请输入账号" /></label>
+      <label class="field"><span>密码 PASSWORD</span><input id="password" type="password" value="123456" placeholder="请输入密码" /></label>
+      <button class="login-btn" id="loginBtn" type="submit">登 录</button>
+      <div class="err" id="errMsg"></div>
+      <p class="tip">演示账号 admin / keeper1 / buyer1 / req1 / sup1 · 口令均 123456</p>
+    </form>
+  </div>
+
+  <div class="gate-foot">PARTS DB · MySQL 8.0 / Flask / 原生 JS</div>
+</section>
+
+<!-- ② 橙色擦除层（擦入 + 擦出共用） -->
+<div class="wipe" id="wipe">
+  <div class="loader">
+    <div class="sq-row" id="sqRow"><!-- 5 个小黑方块由 JS 生成 --></div>
+    <div class="loading-text" id="loadingText">LOADING</div>
+  </div>
+</div>
+
+<div class="hint" id="hint">按 R 重播 · ?auto=1 自动演示</div>
+
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/SplitText.min.js"></script>
+<script src="{{ url_for('static', filename='login.js') }}"></script>
+</body>
+</html>

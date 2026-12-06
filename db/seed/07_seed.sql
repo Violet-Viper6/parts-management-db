@@ -56,8 +56,8 @@ INSERT INTO part(part_code, part_name, category_id, spec, unit, safety_stock, un
 ('C-FAST-BOLT-0003','M6×15螺栓',3,'M6×15','个',120,0.40,1),
 ('C-FAST-NUT-0003','M6螺母',4,'M6','个',150,0.25,1),
 ('C-ELEC-WIRE-0002','2.5mm²导线',6,'2.5mm²','米',400,1.80,1),
-('C-ELEC-RELAY-0003','固态继电器',5,'SSR-25A','个',10,18.00,1),
-('C-FAST-BOLT-0004','M12×50螺栓',3,'M12×50','个',50,1.50,1);
+('C-ELEC-RELAY-0003','固态继电器',5,'SSR-25A','个',25,18.00,1),
+('C-FAST-BOLT-0004','M12×50螺栓',3,'M12×50','个',100,1.50,1);
 
 INSERT INTO supplier(supplier_code, supplier_name, contact_person, phone, credit_level, status) VALUES
 ('S001','华强五金','王经理','13800000001',4,1),
@@ -83,13 +83,15 @@ INSERT INTO supply(supplier_id, part_id, effective_date, supply_price, lead_time
 (1,12,'2026-01-01',1.45,5,100);
 
 -- ---------------- 用户 ----------------
+-- 演示口令统一为 123456；哈希用 PBKDF2-HMAC-SHA256（加盐，每用户独立盐），
+-- 与 server/security.py 的 verify_password 对应（应用侧实现，不依赖 MySQL 函数）。
 INSERT INTO sys_user(username, password_hash, real_name, role_id, warehouse_id, status) VALUES
-('admin','$2b$12$demoHashPlaceholder000000000000000000000000000000000','管理员',1,NULL,1),
-('keeper1','$2b$12$demoHashPlaceholder000000000000000000000000000000000','库管A',2,1,1),
-('keeper2','$2b$12$demoHashPlaceholder000000000000000000000000000000000','库管B',2,2,1),
-('buyer1','$2b$12$demoHashPlaceholder000000000000000000000000000000000','采购A',3,NULL,1),
-('req1','$2b$12$demoHashPlaceholder000000000000000000000000000000000','领料A',4,1,1),
-('sup1','$2b$12$demoHashPlaceholder000000000000000000000000000000000','主管',5,NULL,1);
+('admin','pbkdf2_sha256$120000$590889b7890b5fb7ccc984c5256a53e3$15ea1f7782486815f9e1fd2f58eef98d8e07de069d6afcc45a3f0757e7a9d3fa','管理员',1,NULL,1),
+('keeper1','pbkdf2_sha256$120000$1443fed16d62c51e25440ede768b4fe3$91a1f00c18a2a144cb0ad86604b5834d667177976ca3e8da9ed1a29973b58c3b','库管A',2,1,1),
+('keeper2','pbkdf2_sha256$120000$dd6870a1d16e01db96184620deb882ba$f1b230ec49a1568b8a8d96023cc6f4b893bbb05088ab01a8dd178e8170422dea','库管B',2,2,1),
+('buyer1','pbkdf2_sha256$120000$818a77f1064e29f5ff51c27a5cee941d$08c48b493598e33351807c6ddc9e29fe9177357820cca72409041638c4d228be','采购A',3,NULL,1),
+('req1','pbkdf2_sha256$120000$3667d22476578bceee872ffaf2d55952$39c195f57c92e9d68dc2b4cf01212d87908d1492e5fb047c730fb411eff7f346','领料A',4,1,1),
+('sup1','pbkdf2_sha256$120000$89fffad93052f25f54bb5052f3a221a6$7a6659283206023b828df83d73b03e156b01959df04cf592fac5307dd06f8381','主管',5,NULL,1);
 
 -- ---------------- BOM / AI 样例 ----------------
 INSERT INTO bom(parent_part_id, component_part_id, qty) VALUES

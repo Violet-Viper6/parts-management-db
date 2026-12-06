@@ -42,3 +42,31 @@
 
 - 普通页面用 `app_user`（无 part_stock/stock_log 直改权，只能 EXECUTE 存储过程）。
 - AI 查询页用 `ai_readonly`（只能查 `v_ai_stock_overview`）。
+
+## 五、v1.1 补充：阶段 4 落地时新增的接口
+
+> 一~四节未写、但页面实际需要的功能，按「不超出模板范围」补齐。新增接口一律沿用
+> `{code,msg,data}` 返回体与 401/403 语义。
+
+| 接口 | 方法 | 作用 | 写权限 |
+| --- | --- | --- | --- |
+| `/api/options` | GET | 表单下拉：启用零件 / 仓库 / 供应商 / 类别（登录即可，供领料人建单） | 登录 |
+| `/api/warehouses/<id>` | PUT / DELETE | 仓库改、删（被引用时拒绝删除，建议改「停用」） | master.write |
+| `/api/categories/<id>` | PUT / DELETE | 类别改、删（有子类或零件时拒绝） | master.write |
+| `/api/parts/<id>` | PUT / DELETE | 零件改、删（有库存/单据引用时拒绝删除） | master.write |
+| `/api/suppliers/<id>` | PUT / DELETE | 供应商改、删（有供应价/采购单时拒绝） | master.write |
+| `/api/supplies` | GET / POST | 供应价列表（含 `is_latest`）/ 新增一个价格版本 | master.write |
+| `/api/supplies/<sid>/<pid>/<eff>` | DELETE | 删除某个价格版本 | master.write |
+| `/api/bom` | GET / POST | BOM 列表 / 新增（**应用层做循环检测**，成环即拒） | master.write |
+| `/api/bom/<id>` | DELETE | 删除 BOM 行 | master.write |
+| `/api/purchases` | POST | 创建采购单（主表+明细一个事务，单号 `PO+YYYYMMDD+3位`） | purchase.create |
+| `/api/purchases/<id>/cancel` | POST | 取消采购单（仅「草稿/已下单」且未到货） | purchase.create |
+| `/api/requisitions` | POST | 创建领用单（单价取零件参考价快照，状态「待审核」） | requisition.create |
+| `/api/requisitions/<id>/reject` | POST | 驳回（状态置「已冲销」，不动库存） | requisition.approve |
+
+**约束说明**
+
+- 库存与流水的写入仍只经 `sp_receive_purchase` / `sp_issue_requisition` / `sp_adjust_stock`，本批没有新增任何直写 `part_stock`、`stock_log` 的接口。
+- 主数据与单据的写入走表级 DML（`app_user` 已被 GRANT 的 14 张表），不越过 `06_grant.sql` 的授权范围。
+- 删除一律「先查引用、再删」；被引用的主数据只能停用，避免破坏历史单据。
+
