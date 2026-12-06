@@ -1039,13 +1039,13 @@ const ROLE = ROLES[roleKey];
 const can = k => ROLE.allow.indexOf(k) !== -1;
 
 /* ==========================================================================
-   动效预设 —— 用 ?anim=a|b|c 现场对比，默认 a
-   a 工业仪表：无回弹、快、稳（推荐）
-   b 液态弹性：收敛版回弹，Q 弹
-   c 卡片堆叠：3D 微微翻起 + 位移，办公软件感
+   动效预设 —— 用 ?anim=a|b 现场对比，默认 b
+   a 工业仪表：无回弹、快、稳（保留为备选，?anim=a 可切）
+   b 液态弹性：收敛版回弹，Q 弹（当前默认，阶段 4 基线）
    ========================================================================== */
-const ANIM_KEY = (qs.get('anim') || 'a').toLowerCase();
+const ANIM_RAW = (qs.get('anim') || 'b').toLowerCase();
 const ANIM_ALL = {
+  /* 备选：工业仪表 —— 无回弹，快、稳。?anim=a 切换 */
   a: {
     label: '工业仪表',
     panelIn:  { from:{ scale:.965, opacity:0 },
@@ -1057,6 +1057,7 @@ const ANIM_ALL = {
     bubble:   { duration:.5,  ease:'power3.out', stagger:.045, fromScale:.2 },
     disc:     { duration:.45, ease:'power3.out' },
   },
+  /* 默认：液态弹性 —— 收敛版 Q 弹（阶段 4 基线） */
   b: {
     label: '液态弹性',
     panelIn:  { from:{ scale:.9, opacity:0 },
@@ -1068,20 +1069,9 @@ const ANIM_ALL = {
     bubble:   { duration:.86, ease:'elastic.out(1,.62)', stagger:.055, fromScale:.18 },
     disc:     { duration:.8,  ease:'elastic.out(1,.7)' },
   },
-  c: {
-    label: '卡片堆叠',
-    panelIn:  { from:{ scale:.92, opacity:0, y:28, rotateX:-9, transformPerspective:1400 },
-                to:{ scale:1, opacity:1, y:0, rotateX:0,
-                     duration:.62, ease:'power3.out' } },
-    panelOut: { to:{ scale:.965, opacity:0, y:-16, duration:.26, ease:'power2.in' } },
-    kid:      { from:{ y:18, opacity:0 },
-                to:{ y:0, opacity:1, duration:.46, stagger:.026, delay:.1, ease:'power2.out' } },
-    fill:     { duration:.8, delay:.24, ease:'power2.out', stagger:.05 },
-    bubble:   { duration:.6, ease:'power2.out', stagger:.045, fromScale:.2 },
-    disc:     { duration:.5, ease:'power2.out' },
-  },
 };
-const ANIM = ANIM_ALL[ANIM_KEY] || ANIM_ALL.a;
+const ANIM_KEY = ANIM_ALL[ANIM_RAW] ? ANIM_RAW : 'b';
+const ANIM = ANIM_ALL[ANIM_KEY];
 
 /* ---------------- 几何参数 ---------------- */
 const DISC_CLOSED = 104;
@@ -1529,7 +1519,8 @@ if (NOANIM || !HAS_GSAP) {
 /* 供外部脚本 / 控制台调试 */
 window.APP = {
   openNav, closeNav, toggleNav, openPanel, closePanel,
-  get state() { return { navOpen, panel: activePanel && activePanel.dataset.k, role: roleKey, MX, MY }; }
+  get state() { return { navOpen, panel: activePanel && activePanel.dataset.k, role: roleKey, MX, MY }; },
+  get anim() { return { key: ANIM_KEY, label: ANIM.label }; }
 };
 </script>
 </body>
