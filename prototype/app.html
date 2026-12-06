@@ -69,20 +69,7 @@
   }
   .brand .sep{color:#3a352e; font-size:11px; letter-spacing:0}
 
-  /* ---- 右上角扇形描边：圆心 = 屏幕右上角顶点，只露出 1/4 圆弧 ---- */
-  .corner-arc{
-    position:fixed; top:0; right:0; width:500px; height:500px;
-    z-index:280; pointer-events:none; overflow:hidden;
-  }
-  .corner-arc svg{display:block; width:100%; height:100%}
-  /* 扇形内一点点暖色底，让"顶点在右上角"更明确 */
-  .corner-tint{
-    position:fixed; top:0; right:0; width:470px; height:470px; z-index:279;
-    pointer-events:none;
-    background:radial-gradient(circle 470px at 100% 0, rgba(255,106,0,.055), rgba(255,106,0,0) 62%);
-    opacity:0; transition:opacity .6s;
-  }
-  body.nav-open .corner-tint{opacity:1}
+  /* 右上角装饰用的扇形描边已按用户要求移除 */
 
   /* ============================================================
      2. 导航层（液态玻璃）：goo 滤镜本体 + 不受滤镜影响的图标层
@@ -109,29 +96,17 @@
   /* 不受过滤的锐利层（图标 + 文字） */
   .ico-wrap{position:fixed; inset:0; pointer-events:none}
 
-  /* ---- 中央玻璃圆盘 ----
-     注意：圆盘【不能】放进 goo 滤镜里。goo 靠 alpha 二值化做液面，
-     半透明的玻璃会被整块削成透明。所以圆盘单独一层、放在玻璃球下面。 */
+  /* ---- 中央圆盘：点阵（halftone）风格 ----
+     黑底上没有东西可"折射"，玻璃贴图只会糊成一个黑球。
+     改成网点图案 + 中心压暗 + 边缘渐隐，靠图案本身出体积，文字也压得住。 */
   .disc{
     position:absolute; width:104px; height:104px; border-radius:50%;
     background:
-      radial-gradient(circle at 32% 24%, rgba(255,255,255,.26), rgba(255,255,255,.085) 44%, rgba(255,255,255,.04) 64%, rgba(255,255,255,.11) 100%),
-      radial-gradient(circle at 70% 82%, rgba(255,106,0,.10), rgba(255,106,0,0) 58%),
-      rgba(22,20,19,.72);
-    -webkit-backdrop-filter:blur(10px) saturate(1.25);
-            backdrop-filter:blur(10px) saturate(1.25);
-    box-shadow:
-      inset 0 0 0 1px rgba(255,255,255,.28),
-      inset 0 14px 26px rgba(255,255,255,.14),
-      inset 0 -18px 32px rgba(0,0,0,.55),
-      0 24px 60px -20px rgba(0,0,0,.8);
+      radial-gradient(circle, rgba(255,255,255,.32) 1px, rgba(255,255,255,0) 1.15px) 0 0 / 4.6px 4.6px,
+      radial-gradient(circle at 50% 42%, rgba(26,24,22,.88) 0%, rgba(17,16,15,.94) 50%, rgba(12,11,10,.62) 76%, rgba(12,11,10,0) 100%);
+    -webkit-mask: radial-gradient(circle, #000 52%, rgba(0,0,0,.78) 74%, rgba(0,0,0,.30) 91%, transparent 100%);
+            mask: radial-gradient(circle, #000 52%, rgba(0,0,0,.78) 74%, rgba(0,0,0,.30) 91%, transparent 100%);
     will-change:transform;
-  }
-  /* 左上角镜面高光：让圆盘读起来像玻璃而不是"深色球" */
-  .disc::before{
-    content:''; position:absolute; inset:5%; border-radius:50%;
-    background:radial-gradient(circle at 32% 18%, rgba(255,255,255,.62), rgba(255,255,255,.05) 22%, rgba(255,255,255,0) 40%);
-    opacity:.34; pointer-events:none;
   }
 
   /* ---- 业务玻璃小圆 ---- */
@@ -170,8 +145,8 @@
   .disc-label{
     position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
     font-size:15px; font-weight:700; letter-spacing:.06em;
-    color:#fff; opacity:0; text-shadow:0 2px 18px rgba(0,0,0,.75);
-    width:148px; text-align:center;
+    color:#fff; opacity:0; text-shadow:0 2px 18px rgba(0,0,0,.85);
+    white-space:nowrap; text-align:center;
   }
   .disc-label small{display:block; font-size:8.5px; letter-spacing:.26em; font-weight:600;
     color:rgba(255,255,255,.55); margin-top:5px}
@@ -187,14 +162,15 @@
   /* ---- 圆盘的描边：白色细环 + 一段缓慢旋转的橙色弧 ---- */
   .disc-ring{
     position:absolute; width:104px; height:104px; border-radius:50%;
-    pointer-events:none; box-shadow:inset 0 0 0 1px rgba(255,255,255,.16);
+    pointer-events:none;
+    box-shadow:inset 0 0 0 1px rgba(255,255,255,.26), 0 0 26px rgba(255,255,255,.045);
   }
   .disc-ring::before{
-    content:''; position:absolute; inset:-1px; border-radius:50%; padding:1.5px;
-    background:conic-gradient(from 190deg, rgba(255,106,0,0) 0deg, var(--orange) 46deg, rgba(255,106,0,0) 118deg);
+    content:''; position:absolute; inset:-1px; border-radius:50%; padding:1px;
+    background:conic-gradient(from 200deg, rgba(255,106,0,0) 0deg, rgba(255,106,0,.55) 40deg, rgba(255,106,0,0) 96deg);
     -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
     -webkit-mask-composite:xor; mask-composite:exclude;
-    animation:ringspin 9s linear infinite;
+    animation:ringspin 14s linear infinite;
   }
   @keyframes ringspin{ to{ transform:rotate(360deg) } }
 
@@ -205,7 +181,11 @@
     background:none; border:0; padding:0; cursor:pointer;
     color:#fff; will-change:transform;
     -webkit-tap-highlight-color:transparent;
+    /* 默认不可点（收起时它们缩在圆盘里），展开后由 body.nav-open 统一放开，
+       不再用 JS 逐个改 pointer-events —— 那正是"点了没反应/残留"的来源 */
+    pointer-events:none;
   }
+  body.nav-open .ico{pointer-events:auto}
   .ico svg{
     width:23px; height:23px; fill:none; stroke:currentColor;
     stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round;
@@ -364,7 +344,7 @@
   .panel-foot span:last-child{color:#5f5a51}
 
   /* 面板内的通用块 */
-  .kpis{display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin-bottom:20px}
+  .kpis{display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin-bottom:12px}
   .kpi{
     border:1px solid var(--line-2); background:#161514; padding:14px 16px 13px;
     position:relative; overflow:hidden;
@@ -385,7 +365,7 @@
   .card{border:1px solid #262320; background:#131211; min-width:0}
   .card > h3{
     font-size:11px; font-weight:600; letter-spacing:.18em; color:var(--dim);
-    padding:15px 18px; border-bottom:1px solid var(--line-2);
+    padding:11px 18px; border-bottom:1px solid var(--line-2);
     display:flex; justify-content:space-between; align-items:baseline; gap:12px;
   }
   .card > h3 small{font-size:9.5px; letter-spacing:.1em; color:#4d4842; font-weight:400}
@@ -492,6 +472,49 @@
   :is(.no-gsap,.no-anim) .wl-hint,
   :is(.no-gsap,.no-anim) .wl-perm{opacity:1 !important; transform:none !important}
   :is(.no-gsap,.no-anim) .veil{display:none}
+
+  /* ==========================================================================
+     字号统一放大一档（标题 .wl-title / .ph h2 / .kpi .v 除外）
+     集中写在这里，方便以后整体再调
+     ========================================================================== */
+  .brand .en{font-size:11px}
+  .wl-eyebrow{font-size:11px}
+  .wl-role .tag{font-size:12px}
+  .wl-role .note{font-size:12px}
+  .wl-hint{font-size:13px}
+  .wl-perm h3{font-size:12px}
+  .wl-perm h3 em{font-size:10.5px}
+  .perm-row{font-size:13.5px}
+  .perm-row .en{font-size:10px}
+  .perm-row .st{font-size:11px}
+  .wl-perm .foot{font-size:11px}
+  .ph .ph-sub{font-size:11px}
+  .chip{font-size:11px}
+  .btn{font-size:12px}
+  .kpi .k{font-size:11px}
+  .kpi .n{font-size:11.5px}
+  .card > h3{font-size:12px}
+  .card > h3 small{font-size:10.5px}
+  table.t{font-size:13px}
+  .t th{font-size:10.5px}
+  .st{font-size:10.5px}
+  .todo li{font-size:13px}
+  .todo .tx b{font-size:13px}
+  .todo .tx span{font-size:11px}
+  .todo .no{font-size:11px}
+  .tabs .tab{font-size:12px}
+  .cmp li{font-size:13px}
+  .cmp .sup span{font-size:11px}
+  .cmp .price{font-size:15px}
+  .cmp .badge{font-size:10px}
+  .bars .lbl{font-size:12.5px}
+  .panel-foot{font-size:10px}
+  .disc-word{font-size:11.5px; letter-spacing:.26em; text-indent:.26em}
+  .disc-label{font-size:17px}
+  .disc-label small{font-size:9.5px}
+  .disc-hint{font-size:10px}
+  .toast .tx b{font-size:13px}
+  .toast .tx span{font-size:12px}
 </style>
 </head>
 <body>
@@ -499,22 +522,7 @@
 <!-- ================= 开场橙幕（接住登录页） ================= -->
 <div class="veil" id="veil"></div>
 
-<!-- ================= 右上角扇形描边 ================= -->
-<div class="corner-tint" id="cornerTint"></div>
-<div class="corner-arc" aria-hidden="true">
-  <svg viewBox="0 0 500 500" preserveAspectRatio="none">
-    <defs>
-      <linearGradient id="arcGrad" x1="0" y1="1" x2="1" y2="0">
-        <stop offset="0%"  stop-color="#ff6a00" stop-opacity="0"/>
-        <stop offset="42%" stop-color="#ff6a00" stop-opacity=".75"/>
-        <stop offset="100%" stop-color="#ff6a00" stop-opacity="0"/>
-      </linearGradient>
-    </defs>
-    <!-- 圆心正好落在视口右上角 (500,0)，r=300 → 视口内只露出 1/4 圆弧 -->
-    <circle cx="500" cy="0" r="300" fill="none" stroke="url(#arcGrad)" stroke-width="1"/>
-    <circle cx="500" cy="0" r="300" fill="none" stroke="#ff6a00" stroke-opacity=".055" stroke-width="10"/>
-  </svg>
-</div>
+<!-- ================= 右上角扇形描边（已移除，改由 MENU 圆盘独立承担） ================= -->
 
 <!-- ================= 顶栏 ================= -->
 <header class="topbar">
@@ -574,7 +582,7 @@
       </div>
       <div class="cols">
         <div class="card">
-          <h3>最近库存流水 <small>stock_log · 最新 7 条</small></h3>
+          <h3>最近库存流水 <small>stock_log · 最新 6 条</small></h3>
           <div class="in">
             <table class="t">
               <thead><tr><th>时间</th><th>零件</th><th>类型</th><th class="r">变动</th><th class="r">结存</th><th>操作人</th></tr></thead>
@@ -585,7 +593,6 @@
                 <tr><td class="m">12-05 17:32</td><td class="code">SEAL-O-0031</td><td>盘点调整</td><td class="r" style="color:#ff7a5c">−12</td><td class="r">88</td><td class="m">王强</td></tr>
                 <tr><td class="m">12-05 15:10</td><td class="code">GEAR-45-0007</td><td>领用出库</td><td class="r" style="color:#ff7a5c">−8</td><td class="r">42</td><td class="m">张伟</td></tr>
                 <tr><td class="m">12-05 10:22</td><td class="code">MOTOR-075-0003</td><td>领用出库</td><td class="r" style="color:#ff7a5c">−2</td><td class="r">6</td><td class="m">张伟</td></tr>
-                <tr><td class="m">12-04 16:40</td><td class="code">BEA-6204-0012</td><td>领用出库</td><td class="r" style="color:#ff7a5c">−60</td><td class="r">440</td><td class="m">赵敏</td></tr>
               </tbody>
             </table>
           </div>
@@ -603,7 +610,7 @@
         </div>
       </div>
 
-      <div class="cols even" style="margin-top:16px">
+      <div class="cols even" style="margin-top:11px">
         <div class="card">
           <h3>库存预警 <small>v_part_stock · below_safety = 1</small></h3>
           <div class="in">
@@ -613,7 +620,6 @@
                 <tr><td class="code">MOTOR-075-0003</td><td>三相异步电机</td><td class="r">6</td><td class="r">4</td><td class="r" style="color:#ffb020">−2</td></tr>
                 <tr><td class="code">SEAL-O-0031</td><td>O 型密封圈 Φ32</td><td class="r">88</td><td class="r">200</td><td class="r" style="color:#ffb020">−112</td></tr>
                 <tr><td class="code">BEAR-6308-0004</td><td>深沟球轴承 6308</td><td class="r">14</td><td class="r">60</td><td class="r" style="color:#ffb020">−46</td></tr>
-                <tr><td class="code">BELT-A-0021</td><td>同步带 A 型</td><td class="r">9</td><td class="r">25</td><td class="r" style="color:#ffb020">−16</td></tr>
               </tbody>
             </table>
           </div>
@@ -1004,6 +1010,7 @@ const FAN_A0 = 184, FAN_STEP = 18.4;
 
 let MX = 0, MY = 0;                      // MENU 圆心
 let navOpen = false;
+let hoverKey = null;                     // 当前悬停的业务球（防止提示语和模块名打架）
 let activePanel = null;
 const items = {};                        // key -> {blob, ico, dx, dy, ring}
 
@@ -1108,60 +1115,71 @@ function layout() {
 function openNav() {
   if (navOpen) return;
   navOpen = true;
-  document.body.classList.add('nav-open');
+  hoverKey = null;
+  document.body.classList.add('nav-open');   // 顺手把 6 个球的 pointer-events 一起打开
   const scrim = document.getElementById('navScrim');
   scrim.classList.add('on');
-  gsap.to(scrim, { autoAlpha: 1, duration: .3, ease: 'power2.out' });
-  gsap.set(icoWrap, { pointerEvents: 'none' });
-  discHit.style.pointerEvents = 'auto';
+  gsap.to(scrim, { autoAlpha: 1, duration: .3, ease: 'power2.out', overwrite: true });
 
-  /* 圆盘放大 */
-  gsap.to(discBlob, { scale: DISC_OPEN_SCALE, duration: .85, ease: 'elastic.out(1,.72)' });
-  gsap.to(discRing, { scale: DISC_OPEN_SCALE, duration: .85, ease: 'elastic.out(1,.72)' });
+  /* 先把上一轮所有残留动画杀干净，避免"收一半又弹回来" */
+  NAV.forEach(n => { const it = items[n.key]; gsap.killTweensOf([it.blob, it.ico]); });
 
-  /* MENU 字样先撤，腾出位置显示模块名 */
-  gsap.to(discWord, { opacity: 0, scale: .8, duration: .18, ease: 'power2.in' });
-  gsap.to(discHint, { opacity: 1, duration: .4, delay: .55 });
+  gsap.to(discBlob, { scale: DISC_OPEN_SCALE, duration: .8, ease: 'back.out(1.9)', overwrite: true });
+  gsap.to(discRing, { scale: DISC_OPEN_SCALE, duration: .8, ease: 'back.out(1.9)', overwrite: true });
 
-  /* 6 个球：从圆心"胀"出来 —— 起点在圆心、缩到 0.18，goo 会让它们和圆盘连成一片 */
+  /* MENU 字样先撤；提示语延后出现，且只有"确实没在悬停"时才出 */
+  gsap.to(discWord, { opacity: 0, scale: .86, duration: .16, ease: 'power2.in', overwrite: true });
+  gsap.set(discHint, { opacity: 0 });
+  gsap.delayedCall(.45, () => {
+    if (navOpen && !hoverKey) gsap.to(discHint, { opacity: 1, duration: .35, overwrite: true });
+  });
+
+  /* 6 个球：从圆心"胀"出来，goo 会让它们和圆盘连成一片 */
   NAV.forEach((n, i) => {
     const it = items[n.key];
     const t = i * 0.055;
     gsap.fromTo(it.blob,
       { x: 0, y: 0, scale: .18, opacity: 0 },
       { x: it.dx, y: it.dy, scale: 1, opacity: 1,
-        duration: .9, ease: 'back.out(2.2)', delay: t });
+        duration: .9, ease: 'back.out(2.2)', delay: t, overwrite: true });
     gsap.fromTo(it.ico,
       { x: 0, y: 0, scale: .18, opacity: 0 },
       { x: it.dx, y: it.dy, scale: 1, opacity: 1,
-        duration: .9, ease: 'back.out(2.2)', delay: t,
-        onStart: () => { it.ico.style.pointerEvents = 'auto'; } });
+        duration: .9, ease: 'back.out(2.2)', delay: t, overwrite: true });
   });
 }
 
 function closeNav(after) {
   if (!navOpen) { if (after) after(); return; }
   navOpen = false;
+  hoverKey = null;
   document.body.classList.remove('nav-open');
   const scrim = document.getElementById('navScrim');
   scrim.classList.remove('on');
-  gsap.to(scrim, { autoAlpha: 0, duration: .26, ease: 'power2.in' });
+  gsap.to(scrim, { autoAlpha: 0, duration: .26, ease: 'power2.in', overwrite: true });
   resetDiscLabel();
 
-  gsap.to(discBlob, { scale: 1, duration: .5, ease: 'back.in(1.6)' });
-  gsap.to(discRing, { scale: 1, duration: .5, ease: 'back.in(1.6)' });
-  gsap.to(discWord, { opacity: 1, scale: 1, duration: .4, delay: .18, ease: 'power2.out' });
+  gsap.to(discBlob, { scale: 1, duration: .5, ease: 'back.in(1.6)', overwrite: true });
+  gsap.to(discRing, { scale: 1, duration: .5, ease: 'back.in(1.6)', overwrite: true });
+  gsap.to(discWord, { opacity: 1, scale: 1, duration: .3, delay: .16, ease: 'power2.out', overwrite: true });
 
-  /* 倒序吸回圆心 */
+  /* 倒序吸回圆心；结束时强制复位一次，杜绝"收回后还剩一个小圆" */
+  const tl = gsap.timeline({
+    onComplete: () => {
+      NAV.forEach(n => {
+        const it = items[n.key];
+        gsap.set([it.blob, it.ico], { x: 0, y: 0, scale: .18, opacity: 0 });
+      });
+      if (after) after();
+    }
+  });
   for (let i = NAV.length - 1; i >= 0; i--) {
     const it = items[NAV[i].key];
-    const d = (NAV.length - 1 - i) * 0.035;
-    it.ico.style.pointerEvents = 'none';
-    gsap.to([it.blob, it.ico], {
+    gsap.killTweensOf([it.blob, it.ico]);
+    tl.to([it.blob, it.ico], {
       x: 0, y: 0, scale: .18, opacity: 0,
-      duration: .42, ease: 'back.in(1.9)', delay: d,
-      onComplete: i === 0 ? () => { if (after) after(); } : null
-    });
+      duration: .4, ease: 'back.in(1.9)'
+    }, (NAV.length - 1 - i) * 0.035);
   }
 }
 
@@ -1171,26 +1189,29 @@ function toggleNav() { navOpen ? closeNav() : openNav(); }
 function hoverItem(key, on) {
   const it = items[key];
   if (!it) return;
+  hoverKey = on ? key : null;
+
   gsap.to([it.blob, it.ico], {
-    scale: on ? 1.32 : 1, duration: .42, ease: on ? 'elastic.out(1,.6)' : 'power2.out',
-    overwrite: 'auto'
+    scale: on ? 1.32 : 1, duration: .4,
+    ease: on ? 'back.out(2.4)' : 'power2.out', overwrite: 'auto'
   });
+
   if (on) {
     const allowed = can(key);
     discLabel.innerHTML = it.zh + '<small>' + it.en + (allowed ? '' : ' · 无权限') + '</small>';
-    gsap.to(discHint, { opacity: 0, duration: .16 });
-    gsap.to(discLabel, { opacity: 1, duration: .26, ease: 'power2.out' });
-    gsap.to(discWord, { opacity: 0, duration: .2 });
+    gsap.to(discHint, { opacity: 0, duration: .12, overwrite: true });
+    gsap.to(discWord, { opacity: 0, duration: .12, overwrite: true });
+    gsap.to(discLabel, { opacity: 1, duration: .2, ease: 'power2.out', overwrite: true });
   } else {
-    gsap.to(discLabel, { opacity: 0, duration: .18 });
-    gsap.to(discHint, { opacity: navOpen ? 1 : 0, duration: .2 });
-    gsap.to(discWord, { opacity: navOpen ? 0 : 1, duration: .2 });
+    gsap.to(discLabel, { opacity: 0, duration: .12, overwrite: true });
+    gsap.to(discHint, { opacity: navOpen ? 1 : 0, duration: .18, overwrite: true });
+    gsap.to(discWord, { opacity: navOpen ? 0 : 1, duration: .18, overwrite: true });
   }
 }
 function resetDiscLabel() {
   gsap.set(discLabel, { opacity: 0 });
   discLabel.innerHTML = '';
-  gsap.to(discHint, { opacity: 0, duration: .15 });
+  gsap.to(discHint, { opacity: 0, duration: .12, overwrite: true });
 }
 
 /* 点空白处收起 */
@@ -1202,6 +1223,8 @@ document.getElementById('navScrim').addEventListener('click', () => closeNav());
 function openPanel(key) {
   const panel = document.querySelector('.panel[data-k="' + key + '"]');
   if (!panel) return;
+  /* 同一个模块再点一次：只把菜单收起来，不重播入场（否则会"闪一下像消失了"） */
+  if (activePanel === panel && panel.style.display !== 'none') return;
 
   if (activePanel && activePanel !== panel) {
     gsap.to(activePanel, { scale: .2, opacity: 0, duration: .3, ease: 'power3.in',
@@ -1315,7 +1338,6 @@ function boot() {
   NAV.forEach(n => {
     const it = items[n.key];
     gsap.set([it.blob, it.ico], { x: 0, y: 0, scale: .18, opacity: 0 });
-    it.ico.style.pointerEvents = 'none';
   });
 
   const tl = gsap.timeline({ defaults: { ease: 'power3.out' } });
