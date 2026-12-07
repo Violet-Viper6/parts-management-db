@@ -61,9 +61,10 @@ def main():
             pg.locator("#dashTop .fill").count() >= 1 and
             pg.eval_on_selector("#dashTop .fill", "e=>e.style.width") not in ("", "0%"),
             pg.eval_on_selector("#dashTop .fill", "e=>e.style.width"))
-        chk("主卡只剩玻璃底、没有多余渐变",
-            pg.eval_on_selector(".db-hero", "e=>getComputedStyle(e).backgroundImage") == "none",
-            pg.eval_on_selector(".db-hero", "e=>getComputedStyle(e).backgroundImage"))
+        chk("主卡有环境光、但没有光球",
+            pg.eval_on_selector(".db-hero", "e=>getComputedStyle(e).backgroundImage") != "none" and
+            pg.locator(".db-orbs").count() == 0,
+            pg.eval_on_selector(".db-hero", "e=>getComputedStyle(e).backgroundImage")[:40])
 
         print("\n[4] 基础数据 6 档（纯 CSS 切换）")
         pg.goto(BASE + "/?demo=panel:master&noanim=1", wait_until="networkidle"); pg.wait_for_timeout(900)
