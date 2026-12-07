@@ -815,3 +815,48 @@ table.t.tight th{font-size:10.5px}
 
 
 
+
+/* ==========================================================================
+   总览 KPI：标题做成彩色圆角胶囊（暗色玻璃 + 同色描边/光点）
+   四个卡片各给一个语义色：橙=资产、琥珀=预警、蓝=待办、绿=消耗
+   ========================================================================== */
+.kpi .k{
+  display:inline-flex; align-items:center; gap:7px;
+  padding:4px 11px 4px 10px;
+  border-radius:999px;
+  background:rgba(255,106,0,.13);
+  border:1px solid rgba(255,106,0,.30);
+  color:#ffb98a;
+  font-size:11.5px; letter-spacing:.12em; line-height:1.2;
+}
+.kpi .k::before{
+  content:''; width:5px; height:5px; border-radius:50%;
+  background:#ff8a3d; box-shadow:0 0 8px rgba(255,106,0,.8);
+  flex:none;
+}
+
+/* 琥珀：低于安全库存 */
+.kpi.warn .k{
+  background:rgba(255,176,32,.12);
+  border-color:rgba(255,176,32,.32);
+  color:#ffd58c;
+}
+.kpi.warn .k::before{background:#ffb020; box-shadow:0 0 8px rgba(255,176,32,.8)}
+
+/* 蓝：待审核领用 */
+.kpi--pending .k{
+  background:rgba(90,150,255,.12);
+  border-color:rgba(90,150,255,.32);
+  color:#a9c9ff;
+}
+.kpi--pending .k::before{background:#5a96ff; box-shadow:0 0 8px rgba(90,150,255,.85)}
+.kpi--pending::after{background:#5a96ff}
+
+/* 绿：本月消耗 */
+.kpi--cost .k{
+  background:rgba(92,227,154,.10);
+  border-color:rgba(92,227,154,.28);
+  color:#9cf0c1;
+}
+.kpi--cost .k::before{background:#5ce39a; box-shadow:0 0 8px rgba(92,227,154,.8)}
+.kpi--cost::after{background:#5ce39a}
