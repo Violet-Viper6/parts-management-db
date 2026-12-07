@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """阶段 4 界面操作链路自检：真的用鼠标走一遍「建单 → 审核发料」。
 
 和 smoke_test.py 的区别：那个测接口，这个测页面表单是否真的能提交并回写数据库。
@@ -68,8 +68,8 @@ def main():
         print("\n[3] 页面里新增零件（主数据写接口）")
         pg.goto(BASE + "/?demo=panel:master&noanim=1", wait_until="networkidle")
         pg.wait_for_timeout(800)
-        n0 = pg.locator("#masterBody tbody tr").count()
-        pg.click("#masterBody button[data-act=add]"); pg.wait_for_timeout(400)
+        n0 = pg.locator("#rowsParts tr").count()
+        pg.click("#addParts"); pg.wait_for_timeout(400)
         pg.fill("#modalBody input[name=part_code]", "UI-P-001")
         pg.fill("#modalBody input[name=part_name]", "界面新增零件")
         pg.select_option("#modalBody select[name=category_id]", index=3)
@@ -80,9 +80,9 @@ def main():
         chk("弹窗关闭", not pg.is_visible("#modalScrim"))
         pg.goto(BASE + "/?demo=panel:master&noanim=1", wait_until="networkidle")
         pg.wait_for_timeout(800)
-        n1 = pg.locator("#masterBody tbody tr").count()
+        n1 = pg.locator("#rowsParts tr").count()
         chk("零件多了一条 (%d → %d)" % (n0, n1), n1 == n0 + 1, n1)
-        chk("新零件出现在表格", "UI-P-001" in pg.inner_text("#masterBody"))
+        chk("新零件出现在表格", "UI-P-001" in pg.inner_text("#rowsParts"))
 
         b.close()
 
@@ -112,3 +112,4 @@ def stock_of(pg, part_code):
 
 if __name__ == "__main__":
     sys.exit(main())
+

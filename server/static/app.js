@@ -129,6 +129,8 @@ NAV.forEach((n, i) => {
     }
     if (!can(n.key)) { showToast('您的角色权限不能查看此项目'); return; }
     closeNav();
+    /* 无 GSAP 的静态兜底模式：点完球要把扇形收起来，否则会一直浮在面板上挡操作 */
+    if (!HAS_GSAP && typeof window.__navStatic === 'function') window.__navStatic(false);
     openPanel(n.key);
   });
 
@@ -142,7 +144,11 @@ discHit.className = 'ico';
 discHit.type = 'button';
 discHit.setAttribute('aria-label', 'MENU');
 discHit.style.cssText = 'width:104px;height:104px;pointer-events:auto;z-index:2';
-discHit.addEventListener('click', e => { e.stopPropagation(); toggleNav(); });
+discHit.addEventListener('click', e => {
+  e.stopPropagation();
+  if (!HAS_GSAP) return;          // 静态模式由 NOANIM 分支的 onclick 负责开合
+  toggleNav();
+});
 icoWrap.appendChild(discHit);
 
 /* ---- 面板底注：统一在脚本里插入，避免 6 个面板各写一遍 ---- */
@@ -497,19 +503,30 @@ if (NOANIM || !HAS_GSAP) {
   layout(); renderWelcome();
   veil.style.display = 'none';
   document.getElementById('brand').style.opacity = 1;
-  /* 静态兜底：球直接摆在扇形位置，仍然可点 */
-  NAV.forEach(n => {
-    const it = items[n.key];
-    const tr = 'translate(' + it.dx + 'px,' + it.dy + 'px)';
-    it.blob.style.transform = tr;
-    it.blob.style.opacity = 1;
-    it.ico.style.transform = tr;
-    it.ico.style.opacity = 1;
-    it.ico.style.pointerEvents = 'auto';
-  });
-  /* 无动效时也支持 ?demo=panel:xxx（截图 / 离线演示用） */
+  /* 静态兜底：球摆在扇形位置，但默认收起。
+     没有 GSAP 时不能用动画开合，就退化成「点 MENU 显示 / 点球隐藏」，
+     否则 8 个球会一直浮在面板上方挡住点击。 */
+  const setStatic = on => {
+    document.body.classList.toggle('nav-open', on);
+    NAV.forEach(n => {
+      const it = items[n.key];
+      const tr = 'translate(' + it.dx + 'px,' + it.dy + 'px)';
+      [it.blob, it.ico].forEach(el => {
+        el.style.transition = 'opacity .18s linear';
+        el.style.transform = tr;
+        el.style.opacity = on ? 1 : 0;
+        el.style.pointerEvents = on ? 'auto' : 'none';
+      });
+    });
+  };
+  setStatic(false);
+  window.__navStatic = setStatic;
+  discHit.onclick = e => { e.stopPropagation(); setStatic(!document.body.classList.contains('nav-open')); };
+
+  /* 无动效时也支持 ?demo=panel:xxx / ?demo=nav（截图 / 离线演示用） */
   const demo0 = qs.get('demo');
-  if (demo0 && demo0.indexOf('panel:') === 0) openPanel(demo0.split(':')[1]);
+  if (demo0 === 'nav') setStatic(true);
+  else if (demo0 && demo0.indexOf('panel:') === 0) openPanel(demo0.split(':')[1]);
 } else {
   const demo = qs.get('demo');
   const at = qs.has('at') ? parseFloat(qs.get('at')) : 0;

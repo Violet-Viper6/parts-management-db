@@ -129,167 +129,178 @@ async function loadDashboard() {
 }
 
 /* ==========================================================================
-   ② 基础数据（6 个页签）
+   ② 基础数据（6 档 · 切换由纯 CSS 完成，JS 只负责取数与渲染）
+   - 6 个 pane 一次性渲染好，radio 决定谁可见（见 app.css 的 .seg）
+   - 写操作成功后整体重渲染；当前选中的档位不会丢（radio 状态在 DOM 里）
    ========================================================================== */
-let MTAB = 'parts';
-
 async function loadMaster() {
-  await loadOptions();
-  await renderMaster();
+  const o = await loadOptions();
+  await Promise.all([
+    renderParts(o), renderWarehouses(), renderCategories(o),
+    renderSuppliers(), renderSupplies(), renderBom(o),
+  ]);
 }
 
-async function renderMaster() {
-  $$('#masterTabs .tab').forEach(t => t.classList.toggle('on', t.dataset.tab === MTAB));
-  const o = OPT;
-  const canEdit = hasPerm('master.write');
-  let html = '';
+async function renderParts(o) {
+  const kw = ($('#kwParts').value || '').trim();
+  const cat = $('#catParts').value;
+  const q = [];
+  if (kw) q.push('keyword=' + encodeURIComponent(kw));
+  if (cat) q.push('category_id=' + cat);
+  const rows = await API('/api/parts' + (q.length ? '?' + q.join('&') : ''));
+  $('#cntParts').textContent = rows.length;
 
-  if (MTAB === 'parts') {
-    const rows = await API('/api/parts');
-    $('#masterTitle').innerHTML = '零件主数据 <small>part · 共 ' + rows.length + ' 条</small>';
-    html = '<div class="toolbar">' +
-      '<input class="q" id="mvKw" placeholder="按编码/名称搜索，回车" style="width:220px">' +
-      '<select class="q" id="mvCat"><option value="">全部类别</option>' +
-      o.categories.map(c => '<option value="' + c.id + '">' + esc(c.cat_name) + '</option>').join('') +
-      '</select><span class="sp"></span>' +
-      (canEdit ? '<button class="btn pri" data-act="add">新增零件</button>' : '<span class="tip">只读：当前角色无主数据写权限</span>') +
-      '</div><div class="in"><table class="t"><thead><tr><th>零件编码</th><th>名称</th><th>规格</th>' +
-      '<th>单位</th><th class="r">安全库存</th><th class="r">参考单价</th><th>类别</th><th>状态</th><th>操作</th></tr></thead><tbody id="mRows"></tbody></table></div>';
-    $('#masterBody').innerHTML = html;
-    $('#mRows').innerHTML = rows.length ? rows.map(p =>
-      '<tr><td class="code">' + esc(p.part_code) + '</td><td>' + esc(p.part_name) + '</td>' +
-      '<td class="m">' + esc(p.spec || '—') + '</td><td class="m">' + esc(p.unit) + '</td>' +
-      '<td class="r">' + num(p.safety_stock) + '</td><td class="r">' + money(p.unit_price) + '</td>' +
-      '<td class="m">' + esc(p.cat_name) + '</td><td>' + badge(p.status == 1 ? '启用' : '停用') + '</td>' +
-      '<td class="act">' + (canEdit ? '<a data-act="edit" data-id="' + p.id + '">编辑</a>' +
-        '<a data-act="toggle" data-id="' + p.id + '" data-to="' + (p.status == 1 ? 0 : 1) + '">' + (p.status == 1 ? '停用' : '启用') + '</a>' : '—') +
-      '</td></tr>').join('') : emptyRow(9);
+  $('#rowsParts').innerHTML = rows.length ? rows.map(p =>
+    '<tr><td class="code">' + esc(p.part_code) + '</td><td>' + esc(p.part_name) + '</td>' +
+    '<td class="m">' + esc(p.spec || '—') + '</td><td class="m">' + esc(p.unit) + '</td>' +
+    '<td class="r">' + num(p.safety_stock) + '</td><td class="r">' + money(p.unit_price) + '</td>' +
+    '<td class="m">' + esc(p.cat_name) + '</td><td>' + badge(p.status == 1 ? '启用' : '停用') + '</td>' +
+    '<td class="act"><a data-act="edit" data-tab="parts" data-id="' + p.id + '">编辑</a>' +
+    '<a data-act="toggle" data-tab="parts" data-id="' + p.id + '" data-to="' + (p.status == 1 ? 0 : 1) + '">' +
+    (p.status == 1 ? '停用' : '启用') + '</a></td></tr>'
+  ).join('') : emptyRow(9);
 
-  } else if (MTAB === 'warehouses') {
-    const rows = await API('/api/warehouses');
-    $('#masterTitle').innerHTML = '仓库 <small>warehouse · 共 ' + rows.length + ' 条</small>';
-    html = '<div class="toolbar"><span class="sp"></span>' +
-      (canEdit ? '<button class="btn pri" data-act="add">新增仓库</button>' : '') + '</div>' +
-      '<div class="in"><table class="t"><thead><tr><th>仓库编码</th><th>仓库名称</th><th>地址</th><th>状态</th><th>操作</th></tr></thead><tbody>' +
-      (rows.length ? rows.map(w => '<tr><td class="code">' + esc(w.wh_code) + '</td><td>' + esc(w.wh_name) + '</td>' +
-        '<td class="m">' + esc(w.address || '—') + '</td><td>' + badge(w.status == 1 ? '启用' : '停用') + '</td>' +
-        '<td class="act">' + (canEdit ? '<a data-act="edit" data-id="' + w.id + '">编辑</a>' +
-          '<a data-act="toggle" data-id="' + w.id + '" data-to="' + (w.status == 1 ? 0 : 1) + '">' + (w.status == 1 ? '停用' : '启用') + '</a>' : '—') + '</td></tr>').join('') : emptyRow(5)) +
-      '</tbody></table></div>';
-    $('#masterBody').innerHTML = html;
-
-  } else if (MTAB === 'categories') {
-    const rows = await API('/api/categories');
-    const nm = id => (rows.find(c => c.id == id) || {}).cat_name || '—';
-    $('#masterTitle').innerHTML = '零件类别 <small>parts_category · 两级树 · 共 ' + rows.length + ' 条</small>';
-    html = '<div class="toolbar"><span class="sp"></span>' +
-      (canEdit ? '<button class="btn pri" data-act="add">新增类别</button>' : '') + '</div>' +
-      '<div class="in"><table class="t"><thead><tr><th>类别编码</th><th>类别名称</th><th>层级</th><th>上级类别</th><th class="r">排序</th><th>操作</th></tr></thead><tbody>' +
-      (rows.length ? rows.map(c => '<tr><td class="code">' + esc(c.cat_code) + '</td><td>' + (c.level == 2 ? '└ ' : '') + esc(c.cat_name) + '</td>' +
-        '<td class="m">' + (c.level == 1 ? '一级' : '二级') + '</td><td class="m">' + esc(c.parent_id ? nm(c.parent_id) : '—') + '</td>' +
-        '<td class="r">' + c.sort_no + '</td>' +
-        '<td class="act">' + (canEdit ? '<a data-act="edit" data-id="' + c.id + '">编辑</a><a data-act="del" data-id="' + c.id + '">删除</a>' : '—') + '</td></tr>').join('') : emptyRow(6)) +
-      '</tbody></table></div>';
-    $('#masterBody').innerHTML = html;
-
-  } else if (MTAB === 'suppliers') {
-    const rows = await API('/api/suppliers');
-    $('#masterTitle').innerHTML = '供应商 <small>supplier · 共 ' + rows.length + ' 家</small>';
-    html = '<div class="toolbar"><span class="sp"></span>' +
-      (canEdit ? '<button class="btn pri" data-act="add">新增供应商</button>' : '') + '</div>' +
-      '<div class="in"><table class="t"><thead><tr><th>编码</th><th>名称</th><th>联系人</th><th>电话</th><th class="r">信用</th><th>状态</th><th>操作</th></tr></thead><tbody>' +
-      (rows.length ? rows.map(s => '<tr><td class="code">' + esc(s.supplier_code) + '</td><td>' + esc(s.supplier_name) + '</td>' +
-        '<td class="m">' + esc(s.contact_person || '—') + '</td><td class="m">' + esc(s.phone || '—') + '</td>' +
-        '<td class="r">' + s.credit_level + ' 级</td><td>' + badge(s.status == 1 ? '启用' : '停用') + '</td>' +
-        '<td class="act">' + (canEdit ? '<a data-act="edit" data-id="' + s.id + '">编辑</a>' +
-          '<a data-act="toggle" data-id="' + s.id + '" data-to="' + (s.status == 1 ? 0 : 1) + '">' + (s.status == 1 ? '停用' : '启用') + '</a>' : '—') + '</td></tr>').join('') : emptyRow(7)) +
-      '</tbody></table></div>';
-    $('#masterBody').innerHTML = html;
-
-  } else if (MTAB === 'supplies') {
-    const rows = await API('/api/supplies');
-    $('#masterTitle').innerHTML = '供应价 <small>supply · 同供应商同零件按生效日期版本化 · 共 ' + rows.length + ' 条</small>';
-    html = '<div class="toolbar"><span class="tip">同供应商同零件可有多条价格版本，最新生效日期生效</span><span class="sp"></span>' +
-      (canEdit ? '<button class="btn pri" data-act="add">新增供应价</button>' : '') + '</div>' +
-      '<div class="in"><table class="t"><thead><tr><th>零件</th><th>供应商</th><th>生效日期</th><th class="r">供应价</th>' +
-      '<th class="r">供货周期</th><th class="r">起订量</th><th>版本</th><th>操作</th></tr></thead><tbody>' +
-      (rows.length ? rows.map(s => '<tr><td><span class="code">' + esc(s.part_code) + '</span> ' + esc(s.part_name) + '</td>' +
-        '<td>' + esc(s.supplier_name) + '</td><td class="m">' + esc(String(s.effective_date).slice(0, 10)) + '</td>' +
-        '<td class="r">' + money(s.supply_price) + '</td><td class="r">' + s.lead_time_days + ' 天</td>' +
-        '<td class="r">' + num(s.min_order_qty) + '</td>' +
-        '<td>' + (s.is_latest == 1 ? badge('是') .replace('>是<', '>最新<') : '<span class="st off">历史</span>') + '</td>' +
-        '<td class="act">' + (canEdit ? '<a data-act="delSupply" data-id="' + s.supplier_id + '" data-pid="' + s.part_id + '" data-eff="' + esc(String(s.effective_date).slice(0, 10)) + '">删除</a>' : '—') + '</td></tr>').join('') : emptyRow(8)) +
-      '</tbody></table></div>';
-    $('#masterBody').innerHTML = html;
-
-  } else if (MTAB === 'bom') {
-    const rows = await API('/api/bom');
-    $('#masterTitle').innerHTML = '物料清单 BOM <small>bom · 父件/子件 · 共 ' + rows.length + ' 行</small>';
-    html = '<div class="toolbar"><span class="tip">新增时会做循环检测：子件展开若走回父件，会被拒绝</span><span class="sp"></span>' +
-      (canEdit ? '<button class="btn pri" data-act="add">新增 BOM</button>' : '') + '</div>' +
-      '<div class="in"><table class="t"><thead><tr><th>父件（成品）</th><th>子件（组件）</th><th class="r">单位用量</th><th>操作</th></tr></thead><tbody>' +
-      (rows.length ? rows.map(b => '<tr><td><span class="code">' + esc(b.parent_code) + '</span> ' + esc(b.parent_name) + '</td>' +
-        '<td><span class="code">' + esc(b.comp_code) + '</span> ' + esc(b.comp_name) + '</td>' +
-        '<td class="r">' + num(b.qty) + ' ' + esc(b.unit) + '</td>' +
-        '<td class="act">' + (canEdit ? '<a data-act="delBom" data-id="' + b.id + '">删除</a>' : '—') + '</td></tr>').join('') : emptyRow(4)) +
-      '</tbody></table></div>';
-    $('#masterBody').innerHTML = html;
+  const catSel = $('#catParts');
+  if (!catSel.dataset.built) {
+    catSel.innerHTML = '<option value="">全部类别</option>' + o.categories.map(c =>
+      '<option value="' + c.id + '">' + esc((c.level == 2 ? '└ ' : '') + c.cat_name) + '</option>').join('');
+    catSel.dataset.built = '1';
   }
 }
 
-/* ---- 基础数据：交互 ---- */
-document.addEventListener('click', async e => {
-  const tab = e.target.closest('#masterTabs .tab');
-  if (tab) { MTAB = tab.dataset.tab; try { await renderMaster(); } catch (err) { toast(err.message); } return; }
+async function renderWarehouses() {
+  const rows = await API('/api/warehouses');
+  $('#cntWh').textContent = rows.length;
+  $('#rowsWh').innerHTML = rows.length ? rows.map(w =>
+    '<tr><td class="code">' + esc(w.wh_code) + '</td><td>' + esc(w.wh_name) + '</td>' +
+    '<td class="m">' + esc(w.address || '—') + '</td>' +
+    '<td>' + badge(w.status == 1 ? '启用' : '停用') + '</td>' +
+    '<td class="act"><a data-act="edit" data-tab="warehouses" data-id="' + w.id + '">编辑</a>' +
+    '<a data-act="toggle" data-tab="warehouses" data-id="' + w.id + '" data-to="' + (w.status == 1 ? 0 : 1) + '">' +
+    (w.status == 1 ? '停用' : '启用') + '</a></td></tr>'
+  ).join('') : emptyRow(5);
+}
 
-  const a = e.target.closest('#masterBody [data-act]');
+async function renderCategories(o) {
+  const rows = await API('/api/categories');
+  $('#cntCat').textContent = rows.length;
+  const nm = id => (rows.find(c => c.id == id) || {}).cat_name || '—';
+  $('#rowsCat').innerHTML = rows.length ? rows.map(c =>
+    '<tr><td class="code">' + esc(c.cat_code) + '</td>' +
+    '<td>' + (c.level == 2 ? '└ ' : '') + esc(c.cat_name) + '</td>' +
+    '<td class="m">' + (c.level == 1 ? '一级' : '二级') + '</td>' +
+    '<td class="m">' + esc(c.parent_id ? nm(c.parent_id) : '—') + '</td>' +
+    '<td class="r">' + c.sort_no + '</td>' +
+    '<td class="act"><a data-act="edit" data-tab="categories" data-id="' + c.id + '">编辑</a>' +
+    '<a data-act="del" data-tab="categories" data-id="' + c.id + '">删除</a></td></tr>'
+  ).join('') : emptyRow(6);
+  void o;
+}
+
+async function renderSuppliers() {
+  const rows = await API('/api/suppliers');
+  $('#cntSup').textContent = rows.length;
+  $('#rowsSup').innerHTML = rows.length ? rows.map(s =>
+    '<tr><td class="code">' + esc(s.supplier_code) + '</td><td>' + esc(s.supplier_name) + '</td>' +
+    '<td class="m">' + esc(s.contact_person || '—') + '</td><td class="m">' + esc(s.phone || '—') + '</td>' +
+    '<td class="r">' + s.credit_level + ' 级</td><td>' + badge(s.status == 1 ? '启用' : '停用') + '</td>' +
+    '<td class="act"><a data-act="edit" data-tab="suppliers" data-id="' + s.id + '">编辑</a>' +
+    '<a data-act="toggle" data-tab="suppliers" data-id="' + s.id + '" data-to="' + (s.status == 1 ? 0 : 1) + '">' +
+    (s.status == 1 ? '停用' : '启用') + '</a></td></tr>'
+  ).join('') : emptyRow(7);
+}
+
+async function renderSupplies() {
+  const rows = await API('/api/supplies');
+  $('#cntPrice').textContent = rows.length;
+  $('#rowsPrice').innerHTML = rows.length ? rows.map(s =>
+    '<tr><td><span class="code">' + esc(s.part_code) + '</span> ' + esc(s.part_name) + '</td>' +
+    '<td>' + esc(s.supplier_name) + '</td>' +
+    '<td class="m">' + esc(String(s.effective_date).slice(0, 10)) + '</td>' +
+    '<td class="r">' + money(s.supply_price) + '</td><td class="r">' + s.lead_time_days + ' 天</td>' +
+    '<td class="r">' + num(s.min_order_qty) + '</td>' +
+    '<td>' + (s.is_latest == 1 ? '<span class="st ok">最新</span>' : '<span class="st off">历史</span>') + '</td>' +
+    '<td class="act"><a data-act="delSupply" data-tab="supplies" data-id="' + s.id + '" data-supplier="' + s.supplier_id +
+    '" data-part="' + s.part_id + '" data-eff="' + esc(String(s.effective_date).slice(0, 10)) + '">删除</a></td></tr>'
+  ).join('') : emptyRow(8);
+}
+
+async function renderBom(o) {
+  const rows = await API('/api/bom');
+  $('#cntBom').textContent = rows.length;
+  $('#rowsBom').innerHTML = rows.length ? rows.map(b =>
+    '<tr><td><span class="code">' + esc(b.parent_code) + '</span> ' + esc(b.parent_name) + '</td>' +
+    '<td><span class="code">' + esc(b.comp_code) + '</span> ' + esc(b.comp_name) + '</td>' +
+    '<td class="r">' + num(b.qty) + ' ' + esc(b.unit) + '</td>' +
+    '<td class="act"><a data-act="delBom" data-tab="bom" data-id="' + b.id + '">删除</a></td></tr>'
+  ).join('') : emptyRow(4);
+  void o;
+}
+
+/* ---- 基础数据：写操作（增 / 改 / 停用 / 删） ---- */
+document.addEventListener('click', async e => {
+  const a = e.target.closest('#masterPanes [data-act]');
   if (!a) return;
+  const tab = a.dataset.tab;
   const act = a.dataset.act;
   try {
-    if (act === 'add') return masterForm(null);
-    if (act === 'edit') return masterForm(a.dataset.id);
+    if (act === 'add') return masterForm(tab, null);
+    if (act === 'edit') return masterForm(tab, a.dataset.id);
+
     if (act === 'toggle') {
-      const rows = {
-        parts: () => API('/api/parts'), warehouses: () => API('/api/warehouses'),
-        suppliers: () => API('/api/suppliers')
-      };
-      const table = { parts: '/api/parts/', warehouses: '/api/warehouses/', suppliers: '/api/suppliers/' };
-      if (!table[MTAB]) return;
-      const list = await rows[MTAB]();
+      const meta = {
+        parts: ['/api/parts', '/api/parts/'],
+        warehouses: ['/api/warehouses', '/api/warehouses/'],
+        suppliers: ['/api/suppliers', '/api/suppliers/'],
+      }[tab];
+      if (!meta) return;
+      const list = await API(meta[0]);
       const cur = list.find(x => x.id == a.dataset.id);
-      const payload = Object.assign({}, cur, { status: Number(a.dataset.to) });
-      await API(table[MTAB] + a.dataset.id, { method: 'PUT', body: payload });
+      if (!cur) throw new Error('记录不存在，请刷新');
+      await API(meta[1] + a.dataset.id, {
+        method: 'PUT',
+        body: Object.assign({}, cur, { status: Number(a.dataset.to) }),
+      });
       toast(a.dataset.to == '0' ? '已停用' : '已启用');
-      return renderMaster();
+      return loadMaster();
     }
+
     if (act === 'del') {
       if (!confirm('确认删除该类别？')) return;
       await API('/api/categories/' + a.dataset.id, { method: 'DELETE' });
-      toast('类别已删除'); return renderMaster();
+      toast('类别已删除');
+      return loadMaster();
     }
     if (act === 'delSupply') {
       if (!confirm('确认删除这个价格版本？')) return;
-      await API('/api/supplies/' + a.dataset.id + '/' + a.dataset.pid + '/' + a.dataset.eff, { method: 'DELETE' });
-      toast('价格版本已删除'); return renderMaster();
+      await API('/api/supplies/' + a.dataset.supplier + '/' + a.dataset.part + '/' + a.dataset.eff, { method: 'DELETE' });
+      toast('价格版本已删除');
+      return loadMaster();
     }
     if (act === 'delBom') {
       if (!confirm('确认删除这行 BOM？')) return;
       await API('/api/bom/' + a.dataset.id, { method: 'DELETE' });
-      toast('BOM 已删除'); return renderMaster();
+      toast('BOM 已删除');
+      return loadMaster();
     }
   } catch (err) { toast(err.message); }
 });
 
-async function masterForm(id) {
-  const o = OPT;
-  const catOpts = [{ v: '', t: '（请选择）' }].concat(o.categories.map(c => ({ v: c.id, t: (c.level == 2 ? '　└ ' : '') + c.cat_name })));
-  const lv1 = [{ v: '', t: '（无，一级类别）' }].concat(o.categories.filter(c => c.level == 1).map(c => ({ v: c.id, t: c.cat_name })));
-  const partOpts = [{ v: '', t: '（请选择零件）' }].concat(o.parts.map(p => ({ v: p.id, t: p.part_code + ' ' + p.part_name })));
-  const supOpts = [{ v: '', t: '（请选择供应商）' }].concat(o.suppliers.map(s => ({ v: s.id, t: s.supplier_name })));
+/* ---- 表单（同一个弹窗按 tab 变形） ---- */
+async function masterForm(tab, id) {
+  const o = await loadOptions();
+  const catOpts = [{ v: '', t: '（请选择）' }].concat(
+    o.categories.map(c => ({ v: c.id, t: (c.level == 2 ? '　└ ' : '') + c.cat_name })));
+  const lv1 = [{ v: '', t: '（无，一级类别）' }].concat(
+    o.categories.filter(c => c.level == 1).map(c => ({ v: c.id, t: c.cat_name })));
+  const partOpts = [{ v: '', t: '（请选择零件）' }].concat(
+    o.parts.map(p => ({ v: p.id, t: p.part_code + ' ' + p.part_name })));
+  const supOpts = [{ v: '', t: '（请选择供应商）' }].concat(
+    o.suppliers.map(s => ({ v: s.id, t: s.supplier_name })));
 
   let url = '', title = '', body = '', payload = null;
 
-  if (MTAB === 'parts') {
+  if (tab === 'parts') {
     title = id ? '编辑零件' : '新增零件';
     url = id ? '/api/parts/' + id : '/api/parts';
     let d = { part_code: '', part_name: '', category_id: '', spec: '', unit: '个', safety_stock: 0, unit_price: 0, status: 1 };
@@ -304,9 +315,9 @@ async function masterForm(id) {
       field('参考单价', input('unit_price', d.unit_price, 'number', 'step="0.01"')) +
       field('状态', select('status', [{ v: 1, t: '启用' }, { v: 0, t: '停用' }], d.status)) +
       '</div>';
-    payload = () => { const v = formVals($('#modalBody')); return v; };
+    payload = () => formVals($('#modalBody'));
 
-  } else if (MTAB === 'warehouses') {
+  } else if (tab === 'warehouses') {
     title = id ? '编辑仓库' : '新增仓库';
     url = id ? '/api/warehouses/' + id : '/api/warehouses';
     let d = { wh_code: '', wh_name: '', address: '', status: 1, remark: '' };
@@ -319,7 +330,7 @@ async function masterForm(id) {
       '</div>';
     payload = () => formVals($('#modalBody'));
 
-  } else if (MTAB === 'categories') {
+  } else if (tab === 'categories') {
     title = id ? '编辑类别' : '新增类别';
     url = id ? '/api/categories/' + id : '/api/categories';
     let d = { cat_code: '', cat_name: '', level: 1, parent_id: '', sort_no: 0 };
@@ -333,7 +344,7 @@ async function masterForm(id) {
       '</div>';
     payload = () => formVals($('#modalBody'));
 
-  } else if (MTAB === 'suppliers') {
+  } else if (tab === 'suppliers') {
     title = id ? '编辑供应商' : '新增供应商';
     url = id ? '/api/suppliers/' + id : '/api/suppliers';
     let d = { supplier_code: '', supplier_name: '', contact_person: '', phone: '', email: '', credit_level: 3, address: '', status: 1 };
@@ -350,7 +361,7 @@ async function masterForm(id) {
       '</div>';
     payload = () => formVals($('#modalBody'));
 
-  } else if (MTAB === 'supplies') {
+  } else if (tab === 'supplies') {
     title = '新增供应价（新版本）';
     url = '/api/supplies';
     body = '<div class="form-grid">' +
@@ -363,7 +374,7 @@ async function masterForm(id) {
       '</div>';
     payload = () => formVals($('#modalBody'));
 
-  } else if (MTAB === 'bom') {
+  } else if (tab === 'bom') {
     title = '新增 BOM 行';
     url = '/api/bom';
     body = '<div class="form-grid">' +
@@ -376,10 +387,9 @@ async function masterForm(id) {
 
   openModal(title, body, async () => {
     const v = payload();
-    const method = id ? 'PUT' : 'POST';
-    await API(url, { method, body: v });
+    await API(url, { method: id ? 'PUT' : 'POST', body: v });
     toast(id ? '已保存' : '已新增');
-    await renderMaster();
+    await loadMaster();
   });
 }
 
@@ -661,6 +671,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // 总览刷新
   const dr = $('#dashRefresh'); if (dr) dr.onclick = () => loadPanel('dashboard');
+
+  // 基础数据：6 档切换由 CSS 完成，这里只负责「零件筛选」的取数刷新
+  const kwParts = $('#kwParts');
+  if (kwParts) kwParts.addEventListener('keydown', e => {
+    if (e.key === 'Enter') renderParts(OPT).catch(err => toast(err.message));
+  });
+  const catParts = $('#catParts');
+  if (catParts) catParts.onchange = () => renderParts(OPT).catch(err => toast(err.message));
 
   // 采购
   const cmp = $('#cmpPart'); if (cmp) cmp.onchange = () => loadCompare(cmp.value);

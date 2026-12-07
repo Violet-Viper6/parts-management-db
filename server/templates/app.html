@@ -116,17 +116,133 @@
       </div>
     </div>
     <div class="pb grow">
-      <div class="tabs" id="masterTabs">
-        <div class="tab on" data-tab="parts">零件</div>
-        <div class="tab" data-tab="warehouses">仓库</div>
-        <div class="tab" data-tab="categories">类别</div>
-        <div class="tab" data-tab="suppliers">供应商</div>
-        <div class="tab" data-tab="supplies">供应价</div>
-        <div class="tab" data-tab="bom">BOM</div>
-      </div>
-      <div class="card">
-        <h3 id="masterTitle">零件主数据</h3>
-        <div id="masterBody"></div>
+      <div class="seg" id="masterSeg" style="--seg-n:6">
+        <input type="radio" name="mtab" id="mt-parts" checked>
+        <input type="radio" name="mtab" id="mt-wh">
+        <input type="radio" name="mtab" id="mt-cat">
+        <input type="radio" name="mtab" id="mt-sup">
+        <input type="radio" name="mtab" id="mt-price">
+        <input type="radio" name="mtab" id="mt-bom">
+
+        <div class="seg-bar" id="masterTabs">
+          <span class="seg-thumb"></span>
+          <label for="mt-parts" data-tab="parts">零件</label>
+          <label for="mt-wh" data-tab="warehouses">仓库</label>
+          <label for="mt-cat" data-tab="categories">类别</label>
+          <label for="mt-sup" data-tab="suppliers">供应商</label>
+          <label for="mt-price" data-tab="supplies">供应价</label>
+          <label for="mt-bom" data-tab="bom">BOM</label>
+        </div>
+
+        <div class="seg-panes" id="masterPanes">
+
+          <!-- 零件 -->
+          <section class="seg-pane" data-pane="parts">
+            <div class="card">
+              <h3>零件主数据 <small>part · 共 <span id="cntParts">—</span> 条</small></h3>
+              <div class="toolbar" style="padding:0 10px 8px">
+                <input class="q" id="kwParts" placeholder="按编码 / 名称搜索，回车" style="width:230px">
+                <select class="q" id="catParts" style="width:150px"></select>
+                <span class="sp"></span>
+                <button class="btn pri" id="addParts" data-act="add" data-tab="parts">新增零件</button>
+              </div>
+              <div class="in">
+                <table class="t">
+                  <thead><tr><th>零件编码</th><th>名称</th><th>规格</th><th>单位</th><th class="r">安全库存</th><th class="r">参考单价</th><th>类别</th><th>状态</th><th>操作</th></tr></thead>
+                  <tbody id="rowsParts"></tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+
+          <!-- 仓库 -->
+          <section class="seg-pane" data-pane="warehouses">
+            <div class="card">
+              <h3>仓库 <small>warehouse · 共 <span id="cntWh">—</span> 条</small></h3>
+              <div class="toolbar" style="padding:0 10px 8px">
+                <span class="sp"></span>
+                <button class="btn pri" id="addWh" data-act="add" data-tab="warehouses">新增仓库</button>
+              </div>
+              <div class="in">
+                <table class="t">
+                  <thead><tr><th>仓库编码</th><th>仓库名称</th><th>地址</th><th>状态</th><th>操作</th></tr></thead>
+                  <tbody id="rowsWh"></tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+
+          <!-- 类别 -->
+          <section class="seg-pane" data-pane="categories">
+            <div class="card">
+              <h3>零件类别 <small>parts_category · 两级树 · 共 <span id="cntCat">—</span> 条</small></h3>
+              <div class="toolbar" style="padding:0 10px 8px">
+                <span class="sp"></span>
+                <button class="btn pri" id="addCat" data-act="add" data-tab="categories">新增类别</button>
+              </div>
+              <div class="in">
+                <table class="t">
+                  <thead><tr><th>类别编码</th><th>类别名称</th><th>层级</th><th>上级类别</th><th class="r">排序</th><th>操作</th></tr></thead>
+                  <tbody id="rowsCat"></tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+
+          <!-- 供应商 -->
+          <section class="seg-pane" data-pane="suppliers">
+            <div class="card">
+              <h3>供应商 <small>supplier · 共 <span id="cntSup">—</span> 家</small></h3>
+              <div class="toolbar" style="padding:0 10px 8px">
+                <span class="sp"></span>
+                <button class="btn pri" id="addSup" data-act="add" data-tab="suppliers">新增供应商</button>
+              </div>
+              <div class="in">
+                <table class="t">
+                  <thead><tr><th>编码</th><th>名称</th><th>联系人</th><th>电话</th><th class="r">信用</th><th>状态</th><th>操作</th></tr></thead>
+                  <tbody id="rowsSup"></tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+
+          <!-- 供应价 -->
+          <section class="seg-pane" data-pane="supplies">
+            <div class="card">
+              <h3>供应价 <small>supply · 按生效日期版本化 · 共 <span id="cntPrice">—</span> 条</small></h3>
+              <div class="toolbar" style="padding:0 10px 8px">
+                <span class="tip">同供应商同零件可有多条价格版本，最新生效日期生效</span>
+                <span class="sp"></span>
+                <button class="btn pri" id="addPrice" data-act="add" data-tab="supplies">新增供应价</button>
+              </div>
+              <div class="in">
+                <table class="t">
+                  <thead><tr><th>零件</th><th>供应商</th><th>生效日期</th><th class="r">供应价</th><th class="r">供货周期</th><th class="r">起订量</th><th>版本</th><th>操作</th></tr></thead>
+                  <tbody id="rowsPrice"></tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+
+          <!-- BOM -->
+          <section class="seg-pane" data-pane="bom">
+            <div class="card">
+              <h3>物料清单 BOM <small>bom · 父件/子件 · 共 <span id="cntBom">—</span> 行</small></h3>
+              <div class="toolbar" style="padding:0 10px 8px">
+                <span class="tip">新增时会做循环检测：子件展开若走回父件，会被拒绝</span>
+                <span class="sp"></span>
+                <button class="btn pri" id="addBom" data-act="add" data-tab="bom">新增 BOM</button>
+              </div>
+              <div class="in">
+                <table class="t">
+                  <thead><tr><th>父件（成品）</th><th>子件（组件）</th><th class="r">单位用量</th><th>操作</th></tr></thead>
+                  <tbody id="rowsBom"></tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+
+        </div>
       </div>
     </div>
   </section>

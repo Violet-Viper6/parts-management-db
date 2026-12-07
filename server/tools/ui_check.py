@@ -49,24 +49,27 @@ def main():
         chk("预警表有数据", pg.locator("#dashAlerts tr").count() >= 1)
         chk("消耗 Top 有数据", pg.locator("#dashTop li").count() >= 1)
 
-        print("\n[4] 基础数据 6 个页签")
-        pg.goto(BASE + "/?demo=panel:master&noanim=1", wait_until="networkidle"); pg.wait_for_timeout(800)
+        print("\n[4] 基础数据 6 档（纯 CSS 切换）")
+        pg.goto(BASE + "/?demo=panel:master&noanim=1", wait_until="networkidle"); pg.wait_for_timeout(900)
         counts = {}
-        for tab, sel in [("parts", "#masterBody tbody tr"), ("warehouses", "#masterBody tbody tr"),
-                         ("categories", "#masterBody tbody tr"), ("suppliers", "#masterBody tbody tr"),
-                         ("supplies", "#masterBody tbody tr"), ("bom", "#masterBody tbody tr")]:
-            pg.click("#masterTabs .tab[data-tab=%s]" % tab); pg.wait_for_timeout(500)
-            counts[tab] = pg.locator(sel).count()
-            title = pg.inner_text("#masterTitle")
-            chk("页签 %s 渲染 %d 行" % (tab, counts[tab]), counts[tab] >= 1, title)
+        for tab in ["parts", "warehouses", "categories", "suppliers", "supplies", "bom"]:
+            pg.click("#masterTabs label[data-tab=%s]" % tab); pg.wait_for_timeout(550)
+            counts[tab] = pg.locator("#masterPanes > .seg-pane[data-pane=%s] tbody tr" % tab).count()
+            chk("档位 %s 渲染 %d 行" % (tab, counts[tab]), counts[tab] >= 1)
         chk("零件 12 条", counts["parts"] == 12, counts["parts"])
         chk("仓库 3 条", counts["warehouses"] == 3, counts["warehouses"])
         chk("供应商 4 条", counts["suppliers"] == 4, counts["suppliers"])
         chk("BOM 3 条", counts["bom"] == 3, counts["bom"])
+        # 选中档对应的 pane 不透明、其余透明；滑块发生了位移
+        op = pg.eval_on_selector("#masterPanes > .seg-pane[data-pane=bom]", "e=>getComputedStyle(e).opacity")
+        opOther = pg.eval_on_selector("#masterPanes > .seg-pane[data-pane=parts]", "e=>getComputedStyle(e).opacity")
+        thumb = pg.eval_on_selector("#masterSeg .seg-thumb", "e=>getComputedStyle(e).transform")
+        chk("选中档可见 / 其他档隐藏", float(op) > 0.99 and float(opOther) < 0.01, (op, opOther))
+        chk("滑块已位移", "matrix(1, 0, 0, 1," in thumb and not thumb.endswith(", 0, 0)"), thumb)
 
         print("\n[5] 新增弹窗")
-        pg.click("#masterTabs .tab[data-tab=parts]"); pg.wait_for_timeout(400)
-        pg.click("#masterBody button[data-act=add]"); pg.wait_for_timeout(400)
+        pg.click("#masterTabs label[data-tab=parts]"); pg.wait_for_timeout(400)
+        pg.click("#addParts"); pg.wait_for_timeout(400)
         chk("弹窗打开", pg.is_visible("#modalScrim"))
         chk("弹窗含 8 个字段", pg.locator("#modalBody [name]").count() == 8, pg.locator("#modalBody [name]").count())
         pg.click("#modalOk"); pg.wait_for_timeout(500)

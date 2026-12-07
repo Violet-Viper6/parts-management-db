@@ -41,7 +41,7 @@
 │  ├─ templates/                 ← login.html / app.html
 │  ├─ static/                    ← css / js（panels.js 负责面板取数）
 │  └─ tools/                     ← 自检脚本（smoke_test / ui_check / ui_flow / shots）
-└─ prototype/                    ← 界面原型与截图（shot-* 目录）
+└─ prototype/                    ← 界面原型与截图（shots-stage4/ 为阶段 4 截图；switch-demo.html 为分段切换组件独立演示页）
 ```
 
 ## 怎么跑起来（本机开发）

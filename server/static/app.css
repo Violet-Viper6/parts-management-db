@@ -1,8 +1,8 @@
-  /* ==========================================================================
-     零件管理系统 · 业务台
-     - 底色、配色、字体与登录页完全一致（#0f0f0f / #ff6a00）
-     - 右上角 MENU：液态玻璃圆盘，点击后炸开成 6 个玻璃小圆（业务模块）
-     - 业务面板：从屏幕正中弹出，弹性放大铺满（留 padding），层级在背景之上
+﻿  /* ==========================================================================
+     闆朵欢绠＄悊绯荤粺 路 涓氬姟鍙?
+     - 搴曡壊銆侀厤鑹层€佸瓧浣撲笌鐧诲綍椤靛畬鍏ㄤ竴鑷达紙#0f0f0f / #ff6a00锛?
+     - 鍙充笂瑙?MENU锛氭恫鎬佺幓鐠冨渾鐩橈紝鐐瑰嚮鍚庣偢寮€鎴?6 涓幓鐠冨皬鍦嗭紙涓氬姟妯″潡锛?
+     - 涓氬姟闈㈡澘锛氫粠灞忓箷姝ｄ腑寮瑰嚭锛屽脊鎬ф斁澶ч摵婊★紙鐣?padding锛夛紝灞傜骇鍦ㄨ儗鏅箣涓?
      ========================================================================== */
 
   :root{
@@ -29,7 +29,7 @@
   ::-webkit-scrollbar-track{background:transparent}
 
   /* ============================================================
-     0. 开场橙幕：接住登录页最后那一帧"橙色铺满"
+     0. 寮€鍦烘骞曪細鎺ヤ綇鐧诲綍椤垫渶鍚庨偅涓€甯?姗欒壊閾烘弧"
      ============================================================ */
   @property --wipe { syntax:'<angle>'; inherits:false; initial-value:0deg; }
   .veil{
@@ -40,7 +40,7 @@
   }
 
   /* ============================================================
-     1. 顶栏：左 = 系统名；右 = MENU 玻璃按钮
+     1. 椤舵爮锛氬乏 = 绯荤粺鍚嶏紱鍙?= MENU 鐜荤拑鎸夐挳
      ============================================================ */
   .topbar{
     position:fixed; left:0; right:0; top:0; height:74px; z-index:300;
@@ -62,39 +62,39 @@
   }
   .brand .sep{color:#3a352e; font-size:11px; letter-spacing:0}
 
-  /* 右上角装饰用的扇形描边已按用户要求移除 */
+  /* 鍙充笂瑙掕楗扮敤鐨勬墖褰㈡弿杈瑰凡鎸夌敤鎴疯姹傜Щ闄?*/
 
   /* ============================================================
-     2. 导航层（液态玻璃）：goo 滤镜本体 + 不受滤镜影响的图标层
+     2. 瀵艰埅灞傦紙娑叉€佺幓鐠冿級锛歡oo 婊ら暅鏈綋 + 涓嶅彈婊ら暅褰卞搷鐨勫浘鏍囧眰
      ============================================================ */
   .nav-layer{position:fixed; inset:0; z-index:400; pointer-events:none}
-  .nav-layer.on{pointer-events:none}      /* 只有具体元素可点 */
+  .nav-layer.on{pointer-events:none}      /* 鍙湁鍏蜂綋鍏冪礌鍙偣 */
 
-  /* 遮罩：点空白处收起 */
+  /* 閬僵锛氱偣绌虹櫧澶勬敹璧?*/
   .nav-scrim{
     position:fixed; inset:0; z-index:399;
-    /* opacity 交给 GSAP 的 autoAlpha 管，CSS 只负责命中测试 */
+    /* opacity 浜ょ粰 GSAP 鐨?autoAlpha 绠★紝CSS 鍙礋璐ｅ懡涓祴璇?*/
     background:rgba(7,6,6,.70);
     backdrop-filter:blur(3px) saturate(.85); -webkit-backdrop-filter:blur(3px) saturate(.85);
     opacity:0; visibility:hidden; pointer-events:none;
   }
   .nav-scrim.on{pointer-events:auto}
 
-  /* 受 goo 过滤的"玻璃液体"层 */
+  /* 鍙?goo 杩囨护鐨?鐜荤拑娑蹭綋"灞?*/
   .goo-wrap{
     position:fixed; inset:0; pointer-events:none;
     filter:url(#goo);
     will-change:filter;
   }
-  /* 不受过滤的锐利层（图标 + 文字） */
+  /* 涓嶅彈杩囨护鐨勯攼鍒╁眰锛堝浘鏍?+ 鏂囧瓧锛?*/
   .ico-wrap{position:fixed; inset:0; pointer-events:none}
 
-  /* ---- 中央圆盘：CSS-only 液态玻璃 ----
-     参考 webtricks.dev/blog/liquid-glass-css 的五层拆法，去掉需要 SVG 的折射层：
-       ① Tint 底色 ② Frost 磨砂(blur+saturate+brightness) ③ 镜面边(不对称 inset shadow)
-       ④ Sheen 斜向光泽(::after + screen)
-     关键前提：玻璃背后必须有"光"可采样。纯黑底上任何玻璃都会塌成一个黑球，
-     所以导航层里额外放了一团 .disc-glow 作为光源。 */
+  /* ---- 涓ぎ鍦嗙洏锛欳SS-only 娑叉€佺幓鐠?----
+     鍙傝€?webtricks.dev/blog/liquid-glass-css 鐨勪簲灞傛媶娉曪紝鍘绘帀闇€瑕?SVG 鐨勬姌灏勫眰锛?
+       鈶?Tint 搴曡壊 鈶?Frost 纾ㄧ爞(blur+saturate+brightness) 鈶?闀滈潰杈?涓嶅绉?inset shadow)
+       鈶?Sheen 鏂滃悜鍏夋辰(::after + screen)
+     鍏抽敭鍓嶆彁锛氱幓鐠冭儗鍚庡繀椤绘湁"鍏?鍙噰鏍枫€傜函榛戝簳涓婁换浣曠幓鐠冮兘浼氬鎴愪竴涓粦鐞冿紝
+     鎵€浠ュ鑸眰閲岄澶栨斁浜嗕竴鍥?.disc-glow 浣滀负鍏夋簮銆?*/
   .disc{
     position:absolute; width:104px; height:104px; border-radius:50%;
     isolation:isolate;
@@ -114,7 +114,7 @@
       inset -1px 0 1px rgba(255,255,255,.18);
     will-change:transform;
   }
-  /* ④ 斜向光泽：压在 tint 之上、文字之下 */
+  /* 鈶?鏂滃悜鍏夋辰锛氬帇鍦?tint 涔嬩笂銆佹枃瀛椾箣涓?*/
   .disc::after{
     content:''; position:absolute; inset:0; border-radius:inherit;
     z-index:-1; pointer-events:none;
@@ -124,7 +124,7 @@
       rgba(255,255,255,0) 56%);
     mix-blend-mode:screen;
   }
-  /* 光源：玻璃要采样的那一团光，跟着圆盘一起定位 */
+  /* 鍏夋簮锛氱幓鐠冭閲囨牱鐨勯偅涓€鍥㈠厜锛岃窡鐫€鍦嗙洏涓€璧峰畾浣?*/
   .disc-glow{
     position:absolute; width:360px; height:360px; border-radius:50%;
     pointer-events:none; filter:blur(14px); opacity:.95;
@@ -133,17 +133,17 @@
       radial-gradient(circle at 38% 68%, rgba(72,118,255,.15), rgba(72,118,255,0) 46%),
       radial-gradient(circle at 52% 50%, rgba(255,255,255,.07), rgba(255,255,255,0) 52%);
   }
-  /* 不支持 backdrop-filter 时退化成半实心，不能变成透明洞 */
+  /* 涓嶆敮鎸?backdrop-filter 鏃堕€€鍖栨垚鍗婂疄蹇冿紝涓嶈兘鍙樻垚閫忔槑娲?*/
   @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
     .disc{background:rgba(28,26,24,.92)}
   }
 
-  /* ---- 业务玻璃小圆 ---- */
+  /* ---- 涓氬姟鐜荤拑灏忓渾 ---- */
   .blob{
     position:absolute; width:56px; height:56px; border-radius:50%;
     overflow:hidden; background:#171512; will-change:transform;
   }
-  /* 无权限模块：去色压暗，和可用的球一眼能分开 */
+  /* 鏃犳潈闄愭ā鍧楋細鍘昏壊鍘嬫殫锛屽拰鍙敤鐨勭悆涓€鐪艰兘鍒嗗紑 */
   .blob.locked{ filter:grayscale(.82) brightness(.58) }
   .blob::before{
     content:''; position:absolute; inset:-30%;
@@ -161,7 +161,7 @@
   }
   @keyframes swirl{ to{ transform:rotate(360deg) } }
 
-  /* ---- 圆盘上的文字 ---- */
+  /* ---- 鍦嗙洏涓婄殑鏂囧瓧 ---- */
   .disc-txt{
     position:absolute; width:104px; height:104px; border-radius:50%;
     display:flex; align-items:center; justify-content:center; text-align:center;
@@ -179,7 +179,7 @@
   }
   .disc-label small{display:block; font-size:8.5px; letter-spacing:.26em; font-weight:600;
     color:rgba(255,255,255,.55); margin-top:5px}
-  /* 展开后、还没悬停时圆盘里的提示 */
+  /* 灞曞紑鍚庛€佽繕娌℃偓鍋滄椂鍦嗙洏閲岀殑鎻愮ず */
   .disc-hint{
     position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
     width:130px; text-align:center; opacity:0;
@@ -188,7 +188,7 @@
   }
   .disc-hint b{display:block; color:rgba(255,255,255,.85); font-weight:600; letter-spacing:.24em}
 
-  /* ---- 圆盘的描边：白色细环 + 一段缓慢旋转的橙色弧 ---- */
+  /* ---- 鍦嗙洏鐨勬弿杈癸細鐧借壊缁嗙幆 + 涓€娈电紦鎱㈡棆杞殑姗欒壊寮?---- */
   .disc-ring{
     position:absolute; width:104px; height:104px; border-radius:50%;
     pointer-events:none;
@@ -203,15 +203,15 @@
   }
   @keyframes ringspin{ to{ transform:rotate(360deg) } }
 
-  /* ---- 业务圆按钮 ---- */
+  /* ---- 涓氬姟鍦嗘寜閽?---- */
   .ico{
     position:absolute; width:56px; height:56px; border-radius:50%;
     display:flex; align-items:center; justify-content:center;
     background:none; border:0; padding:0; cursor:pointer;
     color:#fff; will-change:transform;
     -webkit-tap-highlight-color:transparent;
-    /* 默认不可点（收起时它们缩在圆盘里），展开后由 body.nav-open 统一放开，
-       不再用 JS 逐个改 pointer-events —— 那正是"点了没反应/残留"的来源 */
+    /* 榛樿涓嶅彲鐐癸紙鏀惰捣鏃跺畠浠缉鍦ㄥ渾鐩橀噷锛夛紝灞曞紑鍚庣敱 body.nav-open 缁熶竴鏀惧紑锛?
+       涓嶅啀鐢?JS 閫愪釜鏀?pointer-events 鈥斺€?閭ｆ鏄?鐐逛簡娌″弽搴?娈嬬暀"鐨勬潵婧?*/
     pointer-events:none;
   }
   body.nav-open .ico{pointer-events:auto}
@@ -221,7 +221,7 @@
     filter:drop-shadow(0 2px 6px rgba(0,0,0,.45));
     pointer-events:none;
   }
-  /* 锁标记：无权限模块 */
+  /* 閿佹爣璁帮細鏃犳潈闄愭ā鍧?*/
   .ico .lock{
     position:absolute; right:2px; bottom:2px; width:20px; height:20px;
     border-radius:50%; background:rgba(12,11,10,.92);
@@ -234,7 +234,7 @@
   .ico.locked{ cursor:not-allowed }
 
   /* ============================================================
-     3. 欢迎页（登录后第一屏）
+     3. 娆㈣繋椤碉紙鐧诲綍鍚庣涓€灞忥級
      ============================================================ */
   .welcome{
     position:fixed; inset:0; z-index:50;
@@ -282,7 +282,7 @@
     transform:rotate(45deg);
   }
 
-  /* 右侧权限卡 */
+  /* 鍙充晶鏉冮檺鍗?*/
   .wl-perm{
     border:1px solid var(--line); background:linear-gradient(180deg,#151413,#121110);
     padding:24px 24px 18px; opacity:0;
@@ -313,7 +313,7 @@
   }
 
   /* ============================================================
-     4. 业务面板舞台
+     4. 涓氬姟闈㈡澘鑸炲彴
      ============================================================ */
   .stage{position:fixed; inset:0; z-index:100; pointer-events:none}
   .panel{
@@ -328,7 +328,7 @@
     will-change:transform,opacity;
   }
   .panel.on{pointer-events:auto}
-  /* 面板顶部的一道橙色微光 */
+  /* 闈㈡澘椤堕儴鐨勪竴閬撴鑹插井鍏?*/
   .panel::before{
     content:''; position:absolute; left:0; right:0; top:0; height:1px;
     background:linear-gradient(90deg, transparent, rgba(255,106,0,.65), transparent);
@@ -337,7 +337,7 @@
   .ph{
     display:flex; align-items:flex-end; justify-content:space-between; gap:24px;
     padding:18px 30px 15px; border-bottom:1px solid var(--line-2); flex:none;
-    /* 右上角留给 MENU 圆盘，避免按钮被压住 */
+    /* 鍙充笂瑙掔暀缁?MENU 鍦嗙洏锛岄伩鍏嶆寜閽鍘嬩綇 */
     padding-right:136px;
   }
   .ph h2{font-size:21px; font-weight:700; letter-spacing:.02em}
@@ -357,14 +357,14 @@
   .btn.pri:hover{filter:brightness(1.12)}
 
   .pb{flex:1; min-height:0; overflow:auto; padding:18px 30px 20px}
-  /* 内容少的页面：让卡片撑满，别在底部留一大片空白 */
+  /* 鍐呭灏戠殑椤甸潰锛氳鍗＄墖鎾戞弧锛屽埆鍦ㄥ簳閮ㄧ暀涓€澶х墖绌虹櫧 */
   .pb.grow{display:flex; flex-direction:column; gap:14px; overflow:hidden}
   .pb.grow > .card{flex:1; min-height:0; display:flex; flex-direction:column}
   .pb.grow > .card > .in{flex:1; min-height:0; overflow:auto}
   .pb.grow > .cols{flex:1; min-height:0; align-items:stretch}
   .pb.grow > .cols > .card{display:flex; flex-direction:column; min-height:0}
   .pb.grow > .cols > .card > .in{flex:1; min-height:0; overflow:auto}
-  /* 面板底部信息条：把"铺满整屏"的下沿收住，避免大片空白 */
+  /* 闈㈡澘搴曢儴淇℃伅鏉★細鎶?閾烘弧鏁村睆"鐨勪笅娌挎敹浣忥紝閬垮厤澶х墖绌虹櫧 */
   .panel-foot{
     flex:none; display:flex; justify-content:space-between; align-items:center; gap:16px;
     padding:9px 30px; border-top:1px solid var(--line-2);
@@ -372,7 +372,7 @@
   }
   .panel-foot span:last-child{color:#5f5a51}
 
-  /* 面板内的通用块 */
+  /* 闈㈡澘鍐呯殑閫氱敤鍧?*/
   .kpis{display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin-bottom:12px}
   .kpi{
     border:1px solid var(--line-2); background:#161514; padding:14px 16px 13px;
@@ -424,7 +424,7 @@
   .st.wait{color:#ffb020; border-color:#4a3410; background:#1a1408}
   .st.off{color:#8a857c; border-color:#2e2b26; background:#171614}
 
-  /* 待办列表 */
+  /* 寰呭姙鍒楄〃 */
   .todo{list-style:none}
   .todo li{
     display:flex; align-items:center; gap:12px; padding:12px 10px;
@@ -440,7 +440,7 @@
   .todo .tx b{display:block; font-weight:500; color:#ded9d1; font-size:12px}
   .todo .tx span{font-size:10px; color:#5f5a51; letter-spacing:.04em}
 
-  /* 基础数据页：左侧标签 */
+  /* 鍩虹鏁版嵁椤碉細宸︿晶鏍囩 */
   .tabs{display:flex; gap:8px; margin-bottom:16px; flex-wrap:wrap}
   .tabs .tab{
     font-size:11px; letter-spacing:.1em; padding:8px 14px; cursor:pointer;
@@ -449,7 +449,7 @@
   .tabs .tab:hover{color:#ded9d1}
   .tabs .tab.on{background:#1e1a15; border-color:#4a3418; color:var(--orange)}
 
-  /* 比价 */
+  /* 姣斾环 */
   .cmp{list-style:none; padding:6px 10px 12px}
   .cmp li{
     display:flex; align-items:center; gap:12px; padding:13px 6px;
@@ -466,7 +466,7 @@
     border:1px solid #1e4632; background:#0e1c15; padding:2px 7px; border-radius:99px;
   }
 
-  /* 报表：条形 */
+  /* 鎶ヨ〃锛氭潯褰?*/
   .bars{list-style:none; padding:6px 14px 14px}
   .bars li{padding:6px 0}
   .bars .lbl{display:flex; justify-content:space-between; font-size:11.5px; margin-bottom:5px}
@@ -476,7 +476,7 @@
     background:linear-gradient(90deg,#ff6a00,#ff9a3d)}
 
   /* ============================================================
-     5. 权限不足提示
+     5. 鏉冮檺涓嶈冻鎻愮ず
      ============================================================ */
   .toast{
     position:fixed; left:50%; bottom:44px;
@@ -494,7 +494,7 @@
   .toast .tx b{display:block; font-size:12.5px; color:#f0ece5; margin-bottom:3px}
   .toast .tx span{font-size:11px; color:#8a857c; letter-spacing:.03em}
 
-  /* GSAP / 动效关闭时的兜底 */
+  /* GSAP / 鍔ㄦ晥鍏抽棴鏃剁殑鍏滃簳 */
   :is(.no-gsap,.no-anim) .brand,
   :is(.no-gsap,.no-anim) .wl-eyebrow,
   :is(.no-gsap,.no-anim) .wl-role,
@@ -503,8 +503,8 @@
   :is(.no-gsap,.no-anim) .veil{display:none}
 
   /* ==========================================================================
-     字号统一放大一档（标题 .wl-title / .ph h2 / .kpi .v 除外）
-     集中写在这里，方便以后整体再调
+     瀛楀彿缁熶竴鏀惧ぇ涓€妗ｏ紙鏍囬 .wl-title / .ph h2 / .kpi .v 闄ゅ锛?
+     闆嗕腑鍐欏湪杩欓噷锛屾柟渚夸互鍚庢暣浣撳啀璋?
      ========================================================================== */
   .brand .en{font-size:11px}
   .wl-eyebrow{font-size:11px}
@@ -545,10 +545,10 @@
   .toast .tx b{font-size:13px}
   .toast .tx span{font-size:12px}
 /* ==========================================================================
-   阶段 4 · 数据接入后新增的元素（表格操作列 / 工具栏 / 弹窗表单 / 空态）
+   闃舵 4 路 鏁版嵁鎺ュ叆鍚庢柊澧炵殑鍏冪礌锛堣〃鏍兼搷浣滃垪 / 宸ュ叿鏍?/ 寮圭獥琛ㄥ崟 / 绌烘€侊級
    ========================================================================== */
 
-/* 表格里的轻量输入控件 */
+/* 琛ㄦ牸閲岀殑杞婚噺杈撳叆鎺т欢 */
 .q{
   font:11.5px/1.4 "Inter","Noto Sans SC",system-ui,sans-serif;
   color:#e9e4db; background:#0d0c0b; border:1px solid #2e2a25;
@@ -562,35 +562,35 @@ select.q{appearance:none; padding-right:22px;
   background-size:5px 5px,5px 5px; background-repeat:no-repeat}
 input.q[type=date],input.q[type=month]{color-scheme:dark}
 
-/* 工具栏 / 空态 / 行内提示 */
+/* 宸ュ叿鏍?/ 绌烘€?/ 琛屽唴鎻愮ず */
 .toolbar{display:flex; align-items:center; gap:8px; padding:0 6px 9px; flex-wrap:wrap}
 .toolbar .sp{flex:1}
 .toolbar .tip,.tip{font-size:10.5px; color:#6b665e; letter-spacing:.03em}
 .empty{color:#5f5a51; font-size:11.5px; text-align:center; padding:16px 8px !important}
 
-/* 操作列：编辑 / 停用 / 删除 */
+/* 鎿嶄綔鍒楋細缂栬緫 / 鍋滅敤 / 鍒犻櫎 */
 .t.act a,.act a{
   color:#8a857c; margin-right:10px; font-size:11.5px; cursor:pointer;
   border-bottom:1px dashed #3a352f; text-decoration:none; transition:color .15s,border-color .15s;
 }
 .t.act a:hover,.act a:hover{color:var(--orange); border-color:var(--orange)}
 
-/* 可点选的行 */
+/* 鍙偣閫夌殑琛?*/
 tr.pick{cursor:pointer}
 tr.pick:hover td{background:#17150f}
 tr.pick.on td{background:#1d1810; box-shadow:inset 2px 0 0 var(--orange)}
 
-/* 状态徽标补充色 */
+/* 鐘舵€佸窘鏍囪ˉ鍏呰壊 */
 .st.warn{color:#ffb020; border-color:#4a3410; background:#1a1408}
 
-/* 领用明细卡片里的头/操作 */
+/* 棰嗙敤鏄庣粏鍗＄墖閲岀殑澶?鎿嶄綔 */
 .dh{display:flex; align-items:center; gap:10px; padding:12px 14px 4px}
 .dh b{font-size:13px; color:#f2efe9; letter-spacing:.04em; font-weight:600}
 .dm{padding:0 14px 10px; font-size:11px; color:#6b665e; letter-spacing:.03em; line-height:1.7}
 .dact{display:flex; align-items:center; gap:8px; padding:10px 6px 4px; flex-wrap:wrap}
 .dact .note{font-size:10px; color:#5f5a51; line-height:1.6}
 
-/* 弹窗 */
+/* 寮圭獥 */
 .modal-scrim{
   position:fixed; inset:0; z-index:900; display:none;
   align-items:center; justify-content:center; padding:24px;
@@ -611,7 +611,7 @@ tr.pick.on td{background:#1d1810; box-shadow:inset 2px 0 0 var(--orange)}
 .modal-ft{display:flex; justify-content:flex-end; gap:10px; padding:12px 18px; border-top:1px solid #262421}
 .modal-err{color:#ff7a5c; font-size:11.5px; min-height:16px; padding-top:8px; letter-spacing:.03em}
 
-/* 表单栅格 */
+/* 琛ㄥ崟鏍呮牸 */
 .form-grid{display:grid; grid-template-columns:repeat(2,1fr); gap:12px 16px}
 label.f{display:flex; flex-direction:column; gap:6px}
 label.f > span{font-size:10px; letter-spacing:.16em; color:#7d786f}
@@ -620,7 +620,7 @@ label.f > span{font-size:10px; letter-spacing:.16em; color:#7d786f}
 table.t.tight{font-size:11.5px}
 table.t.tight th{font-size:9.5px}
 
-/* ---- AI 助手（选做预留页） ---- */
+/* ---- AI 鍔╂墜锛堥€夊仛棰勭暀椤碉級 ---- */
 .ai-head{display:flex; gap:14px; align-items:flex-start; padding:16px 18px}
 .ai-badge{
   flex:none; font-size:9.5px; letter-spacing:.22em; color:#22d3ee;
@@ -635,22 +635,20 @@ table.t.tight th{font-size:9.5px}
 }
 
 /* ==========================================================================
-   字号：第二轮整体放大（2026-12-07 用户反馈"还是太小"）
-   - 只放大「内容区」（面板 / 欢迎页 / 弹窗 / 提示），MENU 导航球与圆盘文字不动
-   - 集中写在这一块，以后整体再调就改这里；行高与内边距同步放宽半档
-   ========================================================================== */
-/* 页面标题与副题 */
+   瀛楀彿锛氱浜岃疆鏁翠綋鏀惧ぇ锛?026-12-07 鐢ㄦ埛鍙嶉"杩樻槸澶皬"锛?   - 鍙斁澶с€屽唴瀹瑰尯銆嶏紙闈㈡澘 / 娆㈣繋椤?/ 寮圭獥 / 鎻愮ず锛夛紝MENU 瀵艰埅鐞冧笌鍦嗙洏鏂囧瓧涓嶅姩
+   - 闆嗕腑鍐欏湪杩欎竴鍧楋紝浠ュ悗鏁翠綋鍐嶈皟灏辨敼杩欓噷锛涜楂樹笌鍐呰竟璺濆悓姝ユ斁瀹藉崐妗?   ========================================================================== */
+/* 椤甸潰鏍囬涓庡壇棰?*/
 .ph h2{font-size:24px}
 .ph .ph-sub{font-size:12.5px; margin-top:8px}
 .chip{font-size:12.5px; padding:7px 12px}
 .btn{font-size:13.5px; padding:8px 15px}
 
-/* 总览 KPI */
+/* 鎬昏 KPI */
 .kpi .k{font-size:12px}
 .kpi .n{font-size:12.5px}
 .kpi .v{font-size:31px}
 
-/* 卡片头与表格 */
+/* 鍗＄墖澶翠笌琛ㄦ牸 */
 .card > h3{font-size:13.5px; padding:12px 18px}
 .card > h3 small{font-size:11.5px}
 .card .in{padding:10px 10px 12px}
@@ -661,7 +659,7 @@ table.t{font-size:14.5px}
 .t .m{font-size:13.5px}
 .st{font-size:11.5px; padding:3px 9px}
 
-/* 待办 / 页签 / 比价 / 条形图 */
+/* 寰呭姙 / 椤电 / 姣斾环 / 鏉″舰鍥?*/
 .todo li{font-size:14.5px; padding:13px 10px}
 .todo .tx b{font-size:14.5px}
 .todo .tx span{font-size:12px}
@@ -674,7 +672,7 @@ table.t{font-size:14.5px}
 .bars .lbl{font-size:13.5px}
 .panel-foot{font-size:11px}
 
-/* 欢迎页与权限矩阵 */
+/* 娆㈣繋椤典笌鏉冮檺鐭╅樀 */
 .brand .en{font-size:12px}
 .wl-eyebrow{font-size:12px}
 .wl-role .tag{font-size:13.5px}
@@ -687,11 +685,11 @@ table.t{font-size:14.5px}
 .perm-row .st{font-size:12px}
 .wl-perm .foot{font-size:12.5px; line-height:1.9}
 
-/* 提示条 */
+/* 鎻愮ず鏉?*/
 .toast .tx b,.toast .tx b{font-size:14.5px}
 .toast .tx span{font-size:13px}
 
-/* 表单控件 / 工具栏 / 空态 / 行内操作 */
+/* 琛ㄥ崟鎺т欢 / 宸ュ叿鏍?/ 绌烘€?/ 琛屽唴鎿嶄綔 */
 .q{font-size:12.5px; padding:7px 10px}
 .toolbar .tip,.tip{font-size:11.5px}
 .empty{font-size:12.5px}
@@ -704,7 +702,7 @@ label.f > span{font-size:11px}
 table.t.tight{font-size:13px}
 table.t.tight th{font-size:10.5px}
 
-/* 领用明细 / AI 面板 */
+/* 棰嗙敤鏄庣粏 / AI 闈㈡澘 */
 .dh b{font-size:14.5px}
 .dm{font-size:12.5px}
 .dact .note{font-size:11.5px}
@@ -712,3 +710,98 @@ table.t.tight th{font-size:10.5px}
 .ai-txt b{font-size:14px}
 .ai-txt span{font-size:12.5px}
 .ai-txt code,.hint-line code{font-size:11.5px}
+
+/* ==========================================================================
+   鍒嗘鍒囨崲缁勪欢锛圫egmented Switcher锛壜?绾?CSS
+   input[type=radio] + label锛涙粦鍧?transform 浣嶇Щ锛屽唴瀹?opacity + translateY 浜ゅ弶娣″叆
+   妗ｄ綅鏁伴噺鐢?--seg-n 鎺у埗锛堝綋鍓?6 妗ｏ紝瑙勫垯瑙佷笅鏂?:nth-of-type锛?   ========================================================================== */
+.seg{
+  --seg-n:2; --seg-h:42px; --seg-pad:4px;
+  --seg-dur:.38s; --seg-ease:cubic-bezier(.22,1,.36,1);
+  --seg-fade-ease:cubic-bezier(.4,0,.2,1);
+  display:flex; flex-direction:column; flex:1; min-height:0;
+}
+.seg > input{position:absolute; width:1px; height:1px; opacity:0; pointer-events:none}
+
+.seg-bar{
+  position:relative; display:grid; grid-template-columns:repeat(var(--seg-n),1fr);
+  height:var(--seg-h); padding:var(--seg-pad); flex:none;
+  background:#0f0e0d; border:1px solid #2a2723;
+}
+.seg-bar::before{
+  content:''; position:absolute; left:0; right:0; top:0; height:1px;
+  background:linear-gradient(90deg,transparent,rgba(255,106,0,.45),transparent);
+}
+.seg-thumb{
+  position:absolute; top:var(--seg-pad); left:var(--seg-pad);
+  width:calc((100% - var(--seg-pad) * 2) / var(--seg-n));
+  height:calc(100% - var(--seg-pad) * 2);
+  background:linear-gradient(180deg,#241d14 0%,#1a1510 100%);
+  border:1px solid #4a3418;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.05), 0 0 0 1px rgba(255,106,0,.04);
+  transform:translateX(calc(100% * var(--seg-i, 0)));
+  transition:transform var(--seg-dur) var(--seg-ease);
+  pointer-events:none;
+}
+.seg-thumb::after{
+  content:''; position:absolute; inset:0;
+  background:radial-gradient(120% 140% at 50% 0%,rgba(255,106,0,.18),transparent 70%);
+}
+.seg-bar label{
+  position:relative; z-index:2; display:flex; align-items:center; justify-content:center;
+  font-size:12.5px; letter-spacing:.12em; color:var(--dim);
+  cursor:pointer; user-select:none;
+  transition:color var(--seg-dur) var(--seg-fade-ease), transform .28s var(--seg-ease), text-shadow var(--seg-dur);
+}
+.seg-bar label:hover{color:#ded9d1; transform:scale(1.06)}
+.seg-bar label:active{transform:scale(.98)}
+.seg > input:focus-visible ~ .seg-bar label{outline:1px solid var(--orange); outline-offset:-3px}
+
+/* 婊戝潡浣嶇疆锛? 妗ｏ級 */
+.seg > input:nth-of-type(1):checked ~ .seg-bar .seg-thumb{--seg-i:0}
+.seg > input:nth-of-type(2):checked ~ .seg-bar .seg-thumb{--seg-i:1}
+.seg > input:nth-of-type(3):checked ~ .seg-bar .seg-thumb{--seg-i:2}
+.seg > input:nth-of-type(4):checked ~ .seg-bar .seg-thumb{--seg-i:3}
+.seg > input:nth-of-type(5):checked ~ .seg-bar .seg-thumb{--seg-i:4}
+.seg > input:nth-of-type(6):checked ~ .seg-bar .seg-thumb{--seg-i:5}
+
+/* 閫変腑妗ｆ枃瀛楃偣浜?*/
+.seg > input:nth-of-type(1):checked ~ .seg-bar label:nth-of-type(1),
+.seg > input:nth-of-type(2):checked ~ .seg-bar label:nth-of-type(2),
+.seg > input:nth-of-type(3):checked ~ .seg-bar label:nth-of-type(3),
+.seg > input:nth-of-type(4):checked ~ .seg-bar label:nth-of-type(4),
+.seg > input:nth-of-type(5):checked ~ .seg-bar label:nth-of-type(5),
+.seg > input:nth-of-type(6):checked ~ .seg-bar label:nth-of-type(6){
+  color:var(--orange); text-shadow:0 0 18px rgba(255,106,0,.35);
+}
+
+/* 鍐呭鍖猴細缁濆鍙犳斁锛岀埗绾у繀椤荤粰楂樺害锛?seg 宸?flex:1锛?*/
+.seg-panes{position:relative; flex:1; min-height:0; margin-top:14px}
+.seg-pane{
+  position:absolute; inset:0; display:flex; flex-direction:column;
+  opacity:0; transform:translateY(10px); pointer-events:none;
+  transition:opacity .34s var(--seg-fade-ease), transform .34s var(--seg-ease);
+}
+.seg-pane > .card{flex:1; min-height:0; display:flex; flex-direction:column}
+.seg-pane > .card > .in{flex:1; min-height:0; overflow:auto}
+
+.seg > input:nth-of-type(1):checked ~ .seg-panes .seg-pane:nth-child(1),
+.seg > input:nth-of-type(2):checked ~ .seg-panes .seg-pane:nth-child(2),
+.seg > input:nth-of-type(3):checked ~ .seg-panes .seg-pane:nth-child(3),
+.seg > input:nth-of-type(4):checked ~ .seg-panes .seg-pane:nth-child(4),
+.seg > input:nth-of-type(5):checked ~ .seg-panes .seg-pane:nth-child(5),
+.seg > input:nth-of-type(6):checked ~ .seg-panes .seg-pane:nth-child(6){
+  opacity:1; transform:none; pointer-events:auto;
+}
+.seg > input:nth-of-type(1):checked ~ .seg-panes .seg-pane:not(:nth-child(1)),
+.seg > input:nth-of-type(2):checked ~ .seg-panes .seg-pane:not(:nth-child(2)),
+.seg > input:nth-of-type(3):checked ~ .seg-panes .seg-pane:not(:nth-child(3)),
+.seg > input:nth-of-type(4):checked ~ .seg-panes .seg-pane:not(:nth-child(4)),
+.seg > input:nth-of-type(5):checked ~ .seg-panes .seg-pane:not(:nth-child(5)),
+.seg > input:nth-of-type(6):checked ~ .seg-panes .seg-pane:not(:nth-child(6)){
+  transform:translateY(-6px);
+}
+@media (prefers-reduced-motion: reduce){
+  .seg-thumb,.seg-pane,.seg-bar label{transition:none !important}
+}
+

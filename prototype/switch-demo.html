@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>分段切换组件 · 零件管理系统风格</title>
+<style>
+/* ==========================================================================
+   分段切换（Segmented Switcher）· 纯 CSS
+   --------------------------------------------------------------------------
+   核心：input[type=radio] + label，无 JS
+   - 滑块：transform + transition（cubic-bezier）
+   - 内容：opacity + translateY 交叉淡入
+   - 任意档位数量：只需改 --seg-n，并在 :nth-of-type 规则里补齐档位
+   所有颜色 / 尺寸 / 时长集中在 :root 与 .seg 变量里
+   ========================================================================== */
+:root{
+  --orange:#ff6a00;
+  --orange-dim:#c04f00;
+  --ink:#0b0a09;
+  --panel:#141312;
+  --panel-2:#131211;
+  --line:#262421;
+  --line-2:#1d1b18;
+  --fg:#f2efe9;
+  --dim:#8a857c;
+  --dim-2:#6b665e;
+  --ok:#5ce39a;
+  --warn:#ffb020;
+  --bad:#ff7a5c;
+
+  --seg-dur:.38s;                              /* 切换总时长 */
+  --seg-ease:cubic-bezier(.22,1,.36,1);        /* 滑块：先快后缓，像吸附 */
+  --seg-fade-ease:cubic-bezier(.4,0,.2,1);     /* 内容：标准缓动 */
+  --seg-radius:2px;                            /* 本项目风格：接近直角 */
+}
+
+*{box-sizing:border-box;margin:0;padding:0}
+body{
+  min-height:100vh; padding:40px 32px 64px;
+  background:
+    radial-gradient(1200px 600px at 85% -10%, rgba(255,106,0,.10), transparent 60%),
+    radial-gradient(900px 500px at 0% 100%, rgba(120,80,255,.06), transparent 60%),
+    var(--ink);
+  color:var(--fg);
+  font:14px/1.6 "Inter","Noto Sans SC","PingFang SC",system-ui,sans-serif;
+}
+
+/* ---------- 页面骨架（非组件） ---------- */
+.demo-head{max-width:980px;margin:0 auto 34px}
+.demo-head h1{font-size:26px;letter-spacing:.02em;font-weight:700}
+.demo-head .sub{margin-top:8px;font-size:12.5px;letter-spacing:.18em;color:var(--dim-2)}
+.demo-head .meta{margin-top:14px;font-size:12px;color:var(--dim);display:flex;gap:8px;flex-wrap:wrap}
+.demo-head .meta span{border:1px solid #2c2924;background:#131211;padding:5px 11px}
+.demo-block{max-width:980px;margin:0 auto 46px}
+.demo-label{font-size:10.5px;letter-spacing:.26em;color:var(--orange);margin-bottom:12px}
+.demo-note{margin-top:12px;font-size:11.5px;color:var(--dim-2)}
+
+/* ==========================================================================
+   组件本体
+   ========================================================================== */
+.seg{
+  --seg-n:2;                    /* 档位数量：2 / 3 / 4 …（配合下方 :nth-of-type 规则） */
+  --seg-h:52px;                 /* 选项栏高度 */
+  --seg-pad:4px;                /* 轨道内边距 */
+  display:flex; flex-direction:column;
+}
+
+/* 原生 radio：隐藏但保留键盘可达 */
+.seg > input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+
+/* ---------- 选项栏 ---------- */
+.seg-bar{
+  position:relative; display:grid;
+  grid-template-columns:repeat(var(--seg-n),1fr);
+  height:var(--seg-h); padding:var(--seg-pad);
+  background:#0f0e0d; border:1px solid #2a2723;
+  border-radius:var(--seg-radius); flex:none;
+}
+/* 轨道顶部一条橙色微光，和面板顶部 hairline 呼应 */
+.seg-bar::before{
+  content:''; position:absolute; left:0; right:0; top:0; height:1px;
+  background:linear-gradient(90deg,transparent,rgba(255,106,0,.45),transparent);
+}
+
+/* 滑块：宽度正好一格，位移靠 --seg-i 计算（100% = 一格） */
+.seg-thumb{
+  position:absolute; top:var(--seg-pad); left:var(--seg-pad);
+  width:calc((100% - var(--seg-pad) * 2) / var(--seg-n));
+  height:calc(100% - var(--seg-pad) * 2);
+  background:linear-gradient(180deg,#241d14 0%,#1a1510 100%);
+  border:1px solid #4a3418; border-radius:var(--seg-radius);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.05), 0 0 0 1px rgba(255,106,0,.04);
+  transform:translateX(calc(100% * var(--seg-i, 0)));
+  transition:transform var(--seg-dur) var(--seg-ease);
+  pointer-events:none;
+}
+/* 滑块被点亮时的一层橙色雾 */
+.seg-thumb::after{
+  content:''; position:absolute; inset:0;
+  background:radial-gradient(120% 140% at 50% 0%,rgba(255,106,0,.18),transparent 70%);
+}
+
+/* 档位文字 */
+.seg-bar label{
+  position:relative; z-index:2; display:flex; align-items:center; justify-content:center;
+  font-size:13px; letter-spacing:.12em; color:var(--dim);
+  cursor:pointer; user-select:none;
+  transition:color var(--seg-dur) var(--seg-fade-ease), transform .28s var(--seg-ease), text-shadow var(--seg-dur);
+}
+.seg-bar label:hover{color:#ded9d1; transform:scale(1.06)}
+.seg-bar label:active{transform:scale(.98)}
+/* 用 :focus-visible 给键盘用户留焦点环 */
+.seg > input:focus-visible + .seg-bar label{outline:1px solid var(--orange); outline-offset:-3px}
+
+/* ---------- 滑块位置：根据第几个 radio 被选中 ---------- */
+.seg > input:nth-of-type(1):checked ~ .seg-bar .seg-thumb{--seg-i:0}
+.seg > input:nth-of-type(2):checked ~ .seg-bar .seg-thumb{--seg-i:1}
+.seg > input:nth-of-type(3):checked ~ .seg-bar .seg-thumb{--seg-i:2}
+.seg > input:nth-of-type(4):checked ~ .seg-bar .seg-thumb{--seg-i:3}
+
+/* ---------- 选中文字点亮 ---------- */
+.seg > input:nth-of-type(1):checked ~ .seg-bar label:nth-of-type(1),
+.seg > input:nth-of-type(2):checked ~ .seg-bar label:nth-of-type(2),
+.seg > input:nth-of-type(3):checked ~ .seg-bar label:nth-of-type(3),
+.seg > input:nth-of-type(4):checked ~ .seg-bar label:nth-of-type(4){
+  color:var(--orange); text-shadow:0 0 18px rgba(255,106,0,.35);
+}
+
+/* ---------- 内容区：交叉淡入 + 轻微上浮 ---------- */
+.seg-panes{
+  position:relative; margin-top:16px;
+  display:grid;                 /* 用 grid 叠放，容器高度 = 最高一档，避免塌陷 */
+}
+.seg-pane{
+  grid-area:1 / 1;
+  opacity:0; transform:translateY(10px);
+  pointer-events:none;
+  transition:opacity .34s var(--seg-fade-ease), transform .34s var(--seg-ease);
+}
+.seg > input:nth-of-type(1):checked ~ .seg-panes .seg-pane:nth-child(1),
+.seg > input:nth-of-type(2):checked ~ .seg-panes .seg-pane:nth-child(2),
+.seg > input:nth-of-type(3):checked ~ .seg-panes .seg-pane:nth-child(3),
+.seg > input:nth-of-type(4):checked ~ .seg-panes .seg-pane:nth-child(4){
+  opacity:1; transform:none; pointer-events:auto;
+}
+/* 离场那一档稍微往下沉一点，回来方向感更明确 */
+.seg > input:nth-of-type(1):checked ~ .seg-panes .seg-pane:not(:nth-child(1)),
+.seg > input:nth-of-type(2):checked ~ .seg-panes .seg-pane:not(:nth-child(2)),
+.seg > input:nth-of-type(3):checked ~ .seg-panes .seg-pane:not(:nth-child(3)),
+.seg > input:nth-of-type(4):checked ~ .seg-panes .seg-pane:not(:nth-child(4)){
+  transform:translateY(-6px);
+}
+
+/* ==========================================================================
+   示例内容：卡片 / 价格 / KPI / 小表（只服务于演示）
+   ========================================================================== */
+.card{
+  background:var(--panel-2); border:1px solid var(--line);
+  padding:24px 26px;
+}
+.card .eyebrow{font-size:10px;letter-spacing:.24em;color:var(--dim-2)}
+.card h3{margin:10px 0 18px;font-size:20px;font-weight:700;letter-spacing:.02em}
+.price{font-size:40px;font-weight:800;letter-spacing:-.02em;line-height:1;
+  background:linear-gradient(180deg,#ffd08a,#ff6a00);-webkit-background-clip:text;background-clip:text;color:transparent}
+.price small{font-size:13px;font-weight:400;color:var(--dim);letter-spacing:.04em}
+.feature{list-style:none;margin:20px 0 22px;border-top:1px solid var(--line-2)}
+.feature li{padding:9px 0;border-bottom:1px solid var(--line-2);font-size:13.5px;color:#c9c4bb;display:flex;gap:10px}
+.feature li::before{content:'';width:5px;height:5px;margin-top:8px;flex:none;
+  background:var(--orange);box-shadow:0 0 8px rgba(255,106,0,.6)}
+.cta{width:100%;padding:12px;border:1px solid var(--orange);background:var(--orange);
+  color:#fff;font-size:13.5px;letter-spacing:.08em;cursor:pointer;transition:filter .2s,transform .2s}
+.cta:hover{filter:brightness(1.12);transform:translateY(-1px)}
+
+/* 仓库档：3 个 KPI + 小表 */
+.wh-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:16px}
+.wh-head b{font-size:16px;letter-spacing:.04em}
+.wh-head span{font-size:11px;letter-spacing:.16em;color:var(--dim-2)}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--line-2);border:1px solid var(--line-2)}
+.kpi{background:var(--panel-2);padding:14px 16px}
+.kpi .k{font-size:10.5px;letter-spacing:.18em;color:var(--dim-2)}
+.kpi .v{margin-top:8px;font-size:23px;font-weight:700;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.kpi .v.warn{color:var(--warn)}
+.mini{margin-top:16px;width:100%;border-collapse:collapse;font-size:13px}
+.mini th{text-align:left;font-size:10.5px;letter-spacing:.16em;color:var(--dim-2);
+  padding:8px 10px;border-bottom:1px solid var(--line-2);font-weight:500}
+.mini td{padding:8px 10px;border-bottom:1px solid #191816;color:#cfcac2}
+.mini td.r{text-align:right;font-variant-numeric:tabular-nums}
+.mini .code{color:#a9a49b;letter-spacing:.04em}
+.mini tr:last-child td{border-bottom:0}
+
+/* 库存视图档：条带列表 */
+.bars{list-style:none}
+.bars li{margin-bottom:12px}
+.bars .lbl{display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:6px;color:#c9c4bb}
+.bars .track{height:4px;background:#1b1917;overflow:hidden}
+.bars .fill{height:100%;background:linear-gradient(90deg,#ff6a00,#ffb020);
+  transform-origin:left; transform:scaleX(var(--w,0)); transition:transform .6s var(--seg-ease)}
+.empty-hint{font-size:12.5px;color:var(--dim-2);padding:22px 0;text-align:center;border:1px dashed #2a2723}
+
+/* 降级：系统要求减少动效 */
+@media (prefers-reduced-motion: reduce){
+  .seg-thumb,.seg-pane,.seg-bar label,.bars .fill{transition:none !important}
+}
+</style>
+</head>
+<body>
+
+<header class="demo-head">
+  <h1>分段切换 · 纯 CSS</h1>
+  <div class="sub">SEGMENTED SWITCHER / NO JAVASCRIPT</div>
+  <div class="meta">
+    <span>radio + label</span><span>transform 位移</span><span>opacity 交叉淡入</span><span>--seg-n 任意档位</span>
+  </div>
+</header>
+
+<!-- ===================== ① 套餐定价（2 档） ===================== -->
+<section class="demo-block">
+  <div class="demo-label">01 / 套餐定价 · 2 档</div>
+
+  <div class="seg" style="--seg-n:2; --seg-h:52px">
+    <input type="radio" name="plan" id="plan-m" checked>
+    <input type="radio" name="plan" id="plan-y">
+
+    <div class="seg-bar">
+      <span class="seg-thumb"></span>
+      <label for="plan-m">月度方案</label>
+      <label for="plan-y">年度方案</label>
+    </div>
+
+    <div class="seg-panes">
+      <div class="seg-pane">
+        <div class="card">
+          <div class="eyebrow">MONTHLY / 按月</div>
+          <h3>基础版</h3>
+          <div class="price">¥29<small> / 月</small></div>
+          <ul class="feature">
+            <li>基础功能全部解锁</li>
+            <li>5GB 云端存储空间</li>
+            <li>标准客服响应支持</li>
+          </ul>
+          <button class="cta">立即开通</button>
+        </div>
+      </div>
+      <div class="seg-pane">
+        <div class="card">
+          <div class="eyebrow">YEARLY / 按年 · 省 31%</div>
+          <h3>专业版</h3>
+          <div class="price">¥239<small> / 年</small></div>
+          <ul class="feature">
+            <li>全部功能完整解锁</li>
+            <li>50GB 云端存储空间</li>
+            <li>优先客服专属通道</li>
+            <li>年度限定专属权益</li>
+          </ul>
+          <button class="cta">立即开通</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="demo-note">滑块 0.38s / cubic-bezier(.22,1,.36,1)；内容 0.34s 淡入 + 10px 上浮。</div>
+</section>
+
+<!-- ===================== ② 仓库状况（3 档） ===================== -->
+<section class="demo-block">
+  <div class="demo-label">02 / 仓库状况 · 3 档（本项目主场景）</div>
+
+  <div class="seg" style="--seg-n:3; --seg-h:46px">
+    <input type="radio" name="wh" id="wh-1" checked>
+    <input type="radio" name="wh" id="wh-2">
+    <input type="radio" name="wh" id="wh-3">
+
+    <div class="seg-bar">
+      <span class="seg-thumb"></span>
+      <label for="wh-1">一号库</label>
+      <label for="wh-2">二号库</label>
+      <label for="wh-3">三号库 · 备用</label>
+    </div>
+
+    <div class="seg-panes">
+      <!-- 一号库 -->
+      <div class="seg-pane">
+        <div class="card">
+          <div class="wh-head"><b>WH01 · 一号库</b><span>厂区 A 栋 · 启用</span></div>
+          <div class="kpis">
+            <div class="kpi"><div class="k">零件种类</div><div class="v">9</div></div>
+            <div class="kpi"><div class="k">库存总量</div><div class="v">4,870</div></div>
+            <div class="kpi"><div class="k">占用金额</div><div class="v">¥3,825.00</div></div>
+          </div>
+          <table class="mini">
+            <thead><tr><th>零件</th><th>名称</th><th class="r">数量</th><th class="r">金额</th></tr></thead>
+            <tbody>
+              <tr><td class="code">C-ELEC-WIRE-0001</td><td>1.5mm²导线</td><td class="r">1,700</td><td class="r">¥2,040.00</td></tr>
+              <tr><td class="code">C-FAST-BOLT-0001</td><td>M8×20螺栓</td><td class="r">500</td><td class="r">¥250.00</td></tr>
+              <tr><td class="code">C-FAST-NUT-0001</td><td>M8螺母</td><td class="r">800</td><td class="r">¥240.00</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <!-- 二号库 -->
+      <div class="seg-pane">
+        <div class="card">
+          <div class="wh-head"><b>WH02 · 二号库</b><span>厂区 B 栋 · 启用</span></div>
+          <div class="kpis">
+            <div class="kpi"><div class="k">零件种类</div><div class="v">3</div></div>
+            <div class="kpi"><div class="k">库存总量</div><div class="v">955</div></div>
+            <div class="kpi"><div class="k">占用金额</div><div class="v">¥2,150.00</div></div>
+          </div>
+          <table class="mini">
+            <thead><tr><th>零件</th><th>名称</th><th class="r">数量</th><th class="r">金额</th></tr></thead>
+            <tbody>
+              <tr><td class="code">C-ELEC-WIRE-0002</td><td>2.5mm²导线</td><td class="r">900</td><td class="r">¥1,620.00</td></tr>
+              <tr><td class="code">C-ELEC-RELAY-0002</td><td>继电器24V</td><td class="r">40</td><td class="r">¥260.00</td></tr>
+              <tr><td class="code">C-ELEC-RELAY-0003</td><td>固态继电器</td><td class="r">15</td><td class="r">¥270.00</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <!-- 三号库 -->
+      <div class="seg-pane">
+        <div class="card">
+          <div class="wh-head"><b>WH03 · 三号库（备用）</b><span>厂区 C 栋 · 停用</span></div>
+          <div class="kpis">
+            <div class="kpi"><div class="k">零件种类</div><div class="v">0</div></div>
+            <div class="kpi"><div class="k">库存总量</div><div class="v">0</div></div>
+            <div class="kpi"><div class="k">占用金额</div><div class="v">¥0.00</div></div>
+          </div>
+          <div class="empty-hint">该仓已停用，还没有任何库存记录</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="demo-note">同一套代码，--seg-n:3；停用仓用「空状态」表达，不硬塞假数据。</div>
+</section>
+
+<!-- ===================== ③ 库存视图（3 档） ===================== -->
+<section class="demo-block">
+  <div class="demo-label">03 / 库存视图 · 3 档（同一数据，不同视角）</div>
+
+  <div class="seg" style="--seg-n:3; --seg-h:42px">
+    <input type="radio" name="view" id="v-all" checked>
+    <input type="radio" name="view" id="v-low">
+    <input type="radio" name="view" id="v-value">
+
+    <div class="seg-bar">
+      <span class="seg-thumb"></span>
+      <label for="v-all">全部库存</label>
+      <label for="v-low">低于安全线</label>
+      <label for="v-value">金额占比</label>
+    </div>
+
+    <div class="seg-panes">
+      <div class="seg-pane">
+        <div class="card">
+          <ul class="bars">
+            <li><div class="lbl"><span>紧固件</span><span>¥1,505.00</span></div><div class="track"><div class="fill" style="--w:.62"></div></div></li>
+            <li><div class="lbl"><span>电气件</span><span>¥4,470.00</span></div><div class="track"><div class="fill" style="--w:1"></div></div></li>
+          </ul>
+        </div>
+      </div>
+      <div class="seg-pane">
+        <div class="card">
+          <table class="mini">
+            <thead><tr><th>零件</th><th>仓库</th><th class="r">当前</th><th class="r">安全线</th><th class="r">缺口</th></tr></thead>
+            <tbody>
+              <tr><td class="code">C-FAST-BOLT-0004</td><td>一号库</td><td class="r">80</td><td class="r">100</td><td class="r" style="color:var(--warn)">−20</td></tr>
+              <tr><td class="code">C-ELEC-RELAY-0003</td><td>二号库</td><td class="r">15</td><td class="r">25</td><td class="r" style="color:var(--warn)">−10</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="seg-pane">
+        <div class="card">
+          <ul class="feature">
+            <li>电气件占用 ¥4,470，占总库存 78%</li>
+            <li>紧固件占用 ¥1,505，占 22%</li>
+            <li>两仓合计 12 条库存记录、5,825 件</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="demo-note">档位数量、尺寸、时长都走变量；改成 4 档只需补 --seg-n 与两条 :nth-of-type 规则。</div>
+</section>
+
+</body>
+</html>
