@@ -61,15 +61,45 @@
         <button class="btn" id="dashRefresh">刷新</button>
       </div>
     </div>
-    <div class="pb">
-      <div class="kpis">
-        <div class="kpi"><div class="k">库存总值</div><div class="v" id="kStockValue">—</div><div class="n">v_stock_value 汇总</div></div>
-        <div class="kpi warn"><div class="k">低于安全库存</div><div class="v" id="kBelow">—</div><div class="n">仓×零件 需补货</div></div>
-        <div class="kpi kpi--pending"><div class="k">待审核领用</div><div class="v" id="kPending">—</div><div class="n">requisition 待审核</div></div>
-        <div class="kpi kpi--cost"><div class="k">本月消耗</div><div class="v" id="kMonthCost">—</div><div class="n">v_consumption_monthly</div></div>
-      </div>
-      <div class="cols">
-        <div class="card">
+    <div class="pb db-body">
+      <div class="db-grid">
+
+        <!-- 主视觉：库存总值（点阵数字） -->
+        <div class="db-hero">
+          <div class="db-eyebrow">库存总值 / STOCK VALUE</div>
+          <div class="dn dn-hero" id="dnStockValue" aria-label="0"></div>
+          <div class="db-hero-note">v_stock_value 汇总 · 更新于 <b id="dbUpdated">—</b> · 期间 <b id="dbPeriod">—</b></div>
+          <div class="db-orbs" aria-hidden="true"><i></i><i></i><i></i></div>
+        </div>
+
+        <!-- 右侧两张小卡 -->
+        <div class="db-mini db-mini--warn">
+          <div class="db-eyebrow">低于安全库存</div>
+          <div class="dn" id="dnBelow" aria-label="0"></div>
+          <div class="db-mini-note">仓×零件 需补货</div>
+        </div>
+
+        <div class="db-mini db-mini--blue">
+          <div class="db-eyebrow">待审核领用</div>
+          <div class="dn" id="dnPending" aria-label="0"></div>
+          <div class="db-mini-note">requisition · 待审核</div>
+        </div>
+
+        <!-- 本月消耗 -->
+        <div class="db-cost">
+          <div class="db-eyebrow">本月消耗 / MONTH COST · <span id="dbCostYm">—</span></div>
+          <div class="dn" id="dnCost" aria-label="0"></div>
+          <div class="db-mini-note">v_consumption_monthly · 已发料口径</div>
+        </div>
+
+        <!-- 点阵条：本月消耗 Top -->
+        <div class="db-card db-chart">
+          <h3>本月消耗 Top <small>细线 + 圆点 · v_consumption_monthly</small></h3>
+          <ul class="dotbars" id="dashTop"></ul>
+        </div>
+
+        <!-- 最近流水 -->
+        <div class="db-card db-flow">
           <h3>最近库存流水 <small>stock_log · 最新 6 条</small></h3>
           <div class="in">
             <table class="t">
@@ -78,16 +108,15 @@
             </table>
           </div>
         </div>
-        <div class="card">
-          <h3>待办 <small>requisition · 待审核</small></h3>
-          <div class="in">
-            <ul class="todo" id="dashTodo"></ul>
-          </div>
-        </div>
-      </div>
 
-      <div class="cols even" style="margin-top:11px">
-        <div class="card">
+        <!-- 待办 -->
+        <div class="db-card db-todo">
+          <h3>待办 <small>requisition · 待审核</small></h3>
+          <div class="in"><ul class="todo" id="dashTodo"></ul></div>
+        </div>
+
+        <!-- 预警 -->
+        <div class="db-card db-alerts">
           <h3>库存预警 <small>v_part_stock · below_safety = 1</small></h3>
           <div class="in">
             <table class="t">
@@ -96,10 +125,7 @@
             </table>
           </div>
         </div>
-        <div class="card">
-          <h3>本月消耗 Top <small>v_consumption_monthly</small></h3>
-          <ul class="bars" id="dashTop"></ul>
-        </div>
+
       </div>
     </div>
   </section>
@@ -528,6 +554,7 @@ window.__SESSION__ = {
 <script src="{{ url_for('static', filename='seg.js', v='9') }}"></script>
 </body>
 </html>
+
 
 
 

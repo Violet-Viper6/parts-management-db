@@ -860,3 +860,156 @@ table.t.tight th{font-size:10.5px}
 }
 .kpi--cost .k::before{background:#5ce39a; box-shadow:0 0 8px rgba(92,227,154,.8)}
 .kpi--cost::after{background:#5ce39a}
+
+/* ==========================================================================
+   总览 · 非对称点阵看板
+   手法：弥散环境光 + 玻璃卡 + 点阵数字 + 细线圆点图
+   注意：所有作用域都收在 [data-k=dashboard] 里，不影响其它面板
+   ========================================================================== */
+.panel[data-k=dashboard]{
+  background:
+    radial-gradient(900px 520px at 88% -12%, rgba(255,150,70,.12), transparent 62%),
+    radial-gradient(760px 520px at 2% 108%, rgba(120,160,210,.08), transparent 60%),
+    radial-gradient(600px 420px at 99% 96%, rgba(200,150,190,.05), transparent 60%),
+    linear-gradient(180deg, rgba(22,20,18,.94), rgba(12,11,10,.95));
+  border-color:rgba(255,255,255,.07);
+}
+.db-body{overflow:auto; min-height:0}
+.db-grid{
+  display:grid; grid-template-columns:repeat(12,1fr);
+  gap:14px; padding:2px 18px 22px; align-content:start;
+}
+
+/* ---------- 主视觉 ---------- */
+.db-hero{
+  grid-column:1 / span 6; grid-row:1 / span 2;
+  position:relative; overflow:hidden;
+  border-radius:20px; padding:26px 28px 24px;
+  border:1px solid rgba(255,150,70,.26);
+  background:
+    radial-gradient(130% 170% at 0% 0%, rgba(255,106,0,.22), rgba(255,106,0,.05) 55%, transparent 78%),
+    rgba(255,246,235,.03);
+}
+.db-eyebrow{font-size:10.5px; letter-spacing:.22em; color:#8a857c}
+.db-hero-note{margin-top:18px; font-size:11px; color:#6b665e; letter-spacing:.05em}
+.db-hero-note b{color:#a9a49b; font-weight:500}
+.db-orbs{position:absolute; right:-40px; top:-50px; width:260px; height:260px; pointer-events:none}
+.db-orbs i{position:absolute; border-radius:50%; filter:blur(2px)}
+.db-orbs i:nth-child(1){width:150px;height:150px;right:40px;top:30px;background:radial-gradient(circle at 35% 35%, rgba(255,176,32,.55), rgba(255,106,0,.10) 70%)}
+.db-orbs i:nth-child(2){width:46px;height:46px;right:170px;top:110px;background:radial-gradient(circle at 35% 35%, rgba(255,230,180,.55), transparent 70%)}
+.db-orbs i:nth-child(3){width:12px;height:12px;right:120px;top:200px;background:rgba(255,220,170,.7)}
+
+/* ---------- 右侧小卡 ---------- */
+.db-mini{
+  grid-row:1; border-radius:20px; padding:20px 22px;
+  border:1px solid rgba(255,255,255,.07);
+  background:rgba(255,246,235,.03);
+}
+.db-mini--warn{
+  grid-column:7 / span 3;
+  background:
+    radial-gradient(120% 150% at 0% 0%, rgba(255,176,32,.16), transparent 65%),
+    rgba(255,246,235,.03);
+  border-color:rgba(255,176,32,.22);
+}
+.db-mini--blue{
+  grid-column:10 / span 3;
+  background:
+    radial-gradient(120% 150% at 0% 0%, rgba(90,150,255,.15), transparent 65%),
+    rgba(255,246,235,.03);
+  border-color:rgba(90,150,255,.22);
+}
+.db-mini-note{margin-top:12px; font-size:10.5px; color:#6b665e; letter-spacing:.04em}
+
+/* ---------- 本月消耗 ---------- */
+.db-cost{
+  grid-column:7 / span 6; grid-row:2;
+  border-radius:20px; padding:20px 24px;
+  border:1px solid rgba(92,227,154,.18);
+  background:
+    radial-gradient(120% 160% at 100% 0%, rgba(92,227,154,.13), transparent 62%),
+    rgba(255,246,235,.03);
+}
+
+/* ---------- 玻璃信息卡 ---------- */
+.db-card{
+  border-radius:18px; border:1px solid rgba(255,255,255,.07);
+  background:rgba(255,246,235,.028); min-width:0;
+  display:flex; flex-direction:column;
+}
+.db-card > h3{
+  padding:13px 18px; border-bottom:1px solid rgba(255,255,255,.05);
+  font-size:12px; letter-spacing:.16em; color:#8a857c; font-weight:600;
+  display:flex; justify-content:space-between; align-items:baseline; gap:12px;
+}
+.db-card > h3 small{font-size:10px; letter-spacing:.1em; color:#4d4842; font-weight:400}
+.db-card .in{max-height:236px; overflow:auto}
+.db-chart{grid-column:1 / span 6; grid-row:3}
+.db-flow{grid-column:7 / span 6; grid-row:3}
+.db-todo{grid-column:1 / span 4; grid-row:4}
+.db-alerts{grid-column:5 / span 8; grid-row:4}
+
+/* ---------- 点阵数字 ---------- */
+.dn{display:flex; align-items:flex-end; gap:7px; --dnd:3px; --dng:2px; margin-top:12px}
+.dn-hero{--dnd:5px; --dng:3px; margin-top:20px; gap:10px}
+.dn-d{
+  display:grid; grid-template-columns:repeat(5,var(--dnd));
+  grid-auto-rows:var(--dnd); gap:var(--dng);
+}
+.dn-dot{
+  width:var(--dnd); height:var(--dnd); border-radius:50%;
+  background:rgba(255,255,255,.08);
+  transition:background .32s ease, box-shadow .32s ease, opacity .32s ease;
+}
+.dn-dot.on{background:#ff9a4d; box-shadow:0 0 6px rgba(255,106,0,.5)}
+.dn-hero .dn-dot.on{background:#ffb020; box-shadow:0 0 10px rgba(255,176,32,.55)}
+.db-mini--blue .dn-dot.on{background:#7aa8ff; box-shadow:0 0 7px rgba(90,150,255,.5)}
+.db-cost .dn-dot.on{background:#5ce39a; box-shadow:0 0 7px rgba(92,227,154,.5)}
+.dn-sym{font-size:20px; line-height:1; color:#c9c4bb; padding-bottom:3px; font-weight:300}
+.dn-p{
+  width:5px; height:5px; border-radius:50%; background:#ff9a4d;
+  align-self:flex-end; margin-bottom:4px; box-shadow:0 0 6px rgba(255,106,0,.5);
+}
+.dn-gap{width:7px}
+
+/* ---------- 细线 + 圆点：Top 消耗 ---------- */
+.dotbars{list-style:none; padding:8px 16px 14px}
+.dotbars li{
+  display:grid; grid-template-columns:132px 1fr 74px;
+  align-items:center; gap:12px;
+  padding:7px 0; border-bottom:1px solid rgba(255,255,255,.04);
+}
+.dotbars li:last-child{border-bottom:0}
+.dotbars .nm{
+  font-size:12px; color:#cfcac2; white-space:nowrap;
+  overflow:hidden; text-overflow:ellipsis;
+}
+.dotbars .tk{display:flex; align-items:center; gap:4px; position:relative}
+/* 细线：贯穿整条，作为点阵的"轴" */
+.dotbars .tk::before{
+  content:''; position:absolute; left:0; right:0; top:50%; height:1px;
+  background:rgba(255,255,255,.06);
+}
+.dotbars .tk i{
+  position:relative; width:3px; height:3px; border-radius:50%;
+  background:rgba(255,255,255,.10);
+  transition:background .3s ease, box-shadow .3s ease, transform .3s ease;
+}
+.dotbars .tk i.on{
+  background:#ff9a4d; box-shadow:0 0 6px rgba(255,106,0,.55);
+  transform:scale(1.15);
+}
+.dotbars .vl{font-size:12px; text-align:right; color:#a9a49b; font-variant-numeric:tabular-nums}
+.dotbars .empty{grid-column:1 / -1; text-align:center; color:#5f5a51; font-size:11.5px; padding:18px 0 !important}
+
+/* 窄屏：折成 6 列，主卡跨满 */
+@media (max-width: 1180px){
+  .db-grid{grid-template-columns:repeat(6,1fr)}
+  .db-hero{grid-column:1 / -1; grid-row:auto}
+  .db-mini--warn{grid-column:1 / span 3; grid-row:auto}
+  .db-mini--blue{grid-column:4 / span 3; grid-row:auto}
+  .db-cost{grid-column:1 / -1; grid-row:auto}
+  .db-chart,.db-flow{grid-column:1 / -1; grid-row:auto}
+  .db-todo{grid-column:1 / span 2; grid-row:auto}
+  .db-alerts{grid-column:3 / span 4; grid-row:auto}
+}

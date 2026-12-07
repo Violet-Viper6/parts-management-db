@@ -38,16 +38,27 @@ def main():
         chk("__SESSION__ 已注入", bool(sess) and sess["user"]["role_code"] == "admin", sess)
         chk("admin 6 个模块全开", len(sess["perms"]) == 6, sess["perms"])
 
-        print("\n[3] 总览面板")
-        pg.goto(BASE + "/?demo=panel:dashboard&noanim=1", wait_until="networkidle"); pg.wait_for_timeout(900)
-        v = pg.inner_text("#kStockValue")
-        chk("库存总值已出数(非 —)", v.strip() not in ("—", ""), v)
-        chk("低于安全库存为数字", pg.inner_text("#kBelow").strip().isdigit(), pg.inner_text("#kBelow"))
-        chk("待审核领用为数字", pg.inner_text("#kPending").strip().isdigit(), pg.inner_text("#kPending"))
+        print("\n[3] 总览面板（点阵数字）")
+        pg.goto(BASE + "/?demo=panel:dashboard&noanim=1", wait_until="networkidle"); pg.wait_for_timeout(1200)
+        sv = pg.get_attribute("#dnStockValue", "aria-label")
+        below = pg.get_attribute("#dnBelow", "aria-label")
+        pend = pg.get_attribute("#dnPending", "aria-label")
+        cost = pg.get_attribute("#dnCost", "aria-label")
+        chk("库存总值点阵已出数", sv not in (None, "", "0"), sv)
+        chk("低于安全库存点阵是数字", (below or "").strip().isdigit(), below)
+        chk("待审核领用点阵是数字", (pend or "").strip().isdigit(), pend)
+        chk("本月消耗点阵有值", cost not in (None, "", "0"), cost)
+        chk("主卡点亮了圆点", pg.locator("#dnStockValue .dn-dot.on").count() > 0,
+            pg.locator("#dnStockValue .dn-dot.on").count())
+        chk("点阵圆点是 5×7 网格",
+            pg.locator("#dnStockValue .dn-d").first.locator(".dn-dot").count() == 35,
+            pg.locator("#dnStockValue .dn-d").first.locator(".dn-dot").count())
         chk("流水表有数据", pg.locator("#dashFlow tr").count() >= 1, pg.locator("#dashFlow tr").count())
         chk("待办列表有数据", pg.locator("#dashTodo li").count() >= 1)
         chk("预警表有数据", pg.locator("#dashAlerts tr").count() >= 1)
-        chk("消耗 Top 有数据", pg.locator("#dashTop li").count() >= 1)
+        chk("消耗 Top 有点阵条", pg.locator("#dashTop li").count() >= 1)
+        chk("点阵条有激活点", pg.locator("#dashTop .tk i.on").count() > 0,
+            pg.locator("#dashTop .tk i.on").count())
 
         print("\n[4] 基础数据 6 档（纯 CSS 切换）")
         pg.goto(BASE + "/?demo=panel:master&noanim=1", wait_until="networkidle"); pg.wait_for_timeout(900)

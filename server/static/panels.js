@@ -91,13 +91,81 @@ async function loadOptions(force) {
 /* ==========================================================================
    ① 总览
    ========================================================================== */
+/* ---------------- 点阵数字（总览用） ----------------
+   5×7 圆点拼数字；同字符不重建，只有变化的字符逐点亮起（对应"仅变化点位过渡"） */
+const GLYPHS = {
+  '0': ['01110', '10001', '10001', '10001', '10001', '10001', '01110'],
+  '1': ['00100', '01100', '00100', '00100', '00100', '00100', '01110'],
+  '2': ['01110', '10001', '00001', '00010', '00100', '01000', '11111'],
+  '3': ['11111', '00010', '00100', '00010', '00001', '10001', '01110'],
+  '4': ['00010', '00110', '01010', '10010', '11111', '00010', '00010'],
+  '5': ['11111', '10000', '11110', '00001', '00001', '10001', '01110'],
+  '6': ['00110', '01000', '10000', '11110', '10001', '10001', '01110'],
+  '7': ['11111', '00001', '00010', '00100', '01000', '01000', '01000'],
+  '8': ['01110', '10001', '10001', '01110', '10001', '10001', '01110'],
+  '9': ['01110', '10001', '10001', '01111', '00001', '00010', '01100'],
+};
+const num2 = v => Number(v || 0).toLocaleString('zh-CN',
+  { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+function dotNumber(el, text) {
+  if (!el) return;
+  const s = String(text);
+  el.setAttribute('aria-label', s);
+  const chars = s.split('');
+
+  while (el.childElementCount > chars.length) el.lastElementChild.remove();
+  while (el.childElementCount < chars.length) el.appendChild(document.createElement('span'));
+
+  chars.forEach((ch, i) => {
+    const node = el.children[i];
+    if (node.dataset.ch === ch) return;      // 同一个字符：保持原样
+    node.dataset.ch = ch;
+    node.className = '';
+    node.innerHTML = '';
+    node.removeAttribute('style');
+
+    const g = GLYPHS[ch];
+    if (!g) {
+      if (ch === ',') node.className = 'dn-gap';
+      else if (ch === '.') node.className = 'dn-p';
+      else if (ch === '¥') { node.className = 'dn-sym'; node.textContent = '¥'; }
+      else node.className = 'dn-gap';
+      return;
+    }
+
+    node.className = 'dn-d';
+    const frag = document.createDocumentFragment();
+    for (let r = 0; r < 7; r++) {
+      for (let c = 0; c < 5; c++) {
+        const dot = document.createElement('i');
+        dot.className = 'dn-dot';
+        if (g[r][c] === '1') {
+          dot.dataset.lit = '1';
+          dot.style.transitionDelay = ((r * 5 + c) * 6) + 'ms';
+        }
+        frag.appendChild(dot);
+      }
+    }
+    node.appendChild(frag);
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      node.querySelectorAll('[data-lit]').forEach(x => x.classList.add('on'));
+    }));
+  });
+}
+
 async function loadDashboard() {
   const d = await API('/api/dashboard/summary');
   $('#dashYm').textContent = d.ym;
-  $('#kStockValue').textContent = money(d.stock_value);
-  $('#kBelow').textContent = d.below;
-  $('#kPending').textContent = d.pending;
-  $('#kMonthCost').textContent = money(d.month_cost);
+  $('#dbPeriod').textContent = d.ym;
+  $('#dbCostYm').textContent = d.ym;
+  $('#dbUpdated').textContent = new Date().toLocaleTimeString('zh-CN',
+    { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+  dotNumber($('#dnStockValue'), '¥' + num2(d.stock_value));
+  dotNumber($('#dnBelow'), String(d.below));
+  dotNumber($('#dnPending'), String(d.pending));
+  dotNumber($('#dnCost'), '¥' + num2(d.month_cost));
 
   $('#dashFlow').innerHTML = d.flow.length ? d.flow.map(r => {
     const q = Number(r.change_qty);
@@ -122,10 +190,17 @@ async function loadDashboard() {
   ).join('') : emptyRow(5, '没有低于安全库存的零件');
 
   const mx = Number(d.top_max) || 1;
-  $('#dashTop').innerHTML = d.top.length ? d.top.map(r =>
-    '<li><div class="lbl"><span>' + esc(r.part_name) + '</span><span>' + num(r.qty) + '</span></div>' +
-    '<div class="track"><div class="fill" style="width:' + Math.max(4, Number(r.qty) / mx * 100) + '%"></div></div></li>'
-  ).join('') : '<li class="empty">本月还没有已发料的领用</li>';
+  const N = 28;
+  $('#dashTop').innerHTML = d.top.length ? d.top.map(r => {
+    const on = Math.max(1, Math.round(Number(r.qty) / mx * N));
+    let dots = '';
+    for (let i = 0; i < N; i++) {
+      dots += '<i class="' + (i < on ? 'on' : '') + '" style="transition-delay:' + (i * 8) + 'ms"></i>';
+    }
+    return '<li><span class="nm">' + esc(r.part_name) + '</span>' +
+      '<span class="tk">' + dots + '</span>' +
+      '<span class="vl">' + num(r.qty) + '</span></li>';
+  }).join('') : '<li class="empty">本月还没有已发料的领用</li>';
 }
 
 /* ==========================================================================
