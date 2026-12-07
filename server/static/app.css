@@ -727,10 +727,8 @@ table.t.tight th{font-size:10.5px}
   position:relative; display:grid; grid-template-columns:repeat(var(--seg-n),1fr);
   height:var(--seg-h); padding:var(--seg-pad); flex:none;
   background:#0f0e0d; border:1px solid #2a2723;
-}
-.seg-bar::before{
-  content:''; position:absolute; left:0; right:0; top:0; height:1px;
-  background:linear-gradient(90deg,transparent,rgba(255,106,0,.45),transparent);
+  border-radius:999px;                    /* 圆角胶囊轨道 */
+  box-shadow:inset 0 1px 0 rgba(255,106,0,.28); /* 顶部橙色 hairline，随圆角走 */
 }
 .seg-thumb{
   position:absolute; top:var(--seg-pad); left:var(--seg-pad);
@@ -738,11 +736,17 @@ table.t.tight th{font-size:10.5px}
   height:calc(100% - var(--seg-pad) * 2);
   background:linear-gradient(180deg,#241d14 0%,#1a1510 100%);
   border:1px solid #4a3418;
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.05), 0 0 0 1px rgba(255,106,0,.04);
+  border-radius:999px;                    /* 滑块同为胶囊形 */
+  overflow:hidden;                        /* 让内层橙色光雾被圆角裁掉 */
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.06), 0 0 0 1px rgba(255,106,0,.05);
   transform:translateX(calc(100% * var(--seg-i, 0)));
   transition:transform var(--seg-dur) var(--seg-ease);
+  will-change:transform;
   pointer-events:none;
 }
+/* GSAP 接管时关掉 CSS 过渡，避免两套动画叠加 */
+.seg--anim .seg-thumb{transition:none}
+.seg--anim .seg-pane{transition:none}
 .seg-thumb::after{
   content:''; position:absolute; inset:0;
   background:radial-gradient(120% 140% at 50% 0%,rgba(255,106,0,.18),transparent 70%);
@@ -804,4 +808,5 @@ table.t.tight th{font-size:10.5px}
 @media (prefers-reduced-motion: reduce){
   .seg-thumb,.seg-pane,.seg-bar label{transition:none !important}
 }
+
 

@@ -118,14 +118,21 @@
 
 | 项 | 实现 |
 | --- | --- |
-| 结构 | `input[type=radio] × 6` + `.seg-bar > label` + `.seg-panes > .seg-pane × 6`，radio 只承担状态，不使用 JS 绑定点击 |
-| 滑块 | `transform: translateX(calc(100% * var(--seg-i)))`，`0.38s cubic-bezier(.22,1,.36,1)` |
-| 内容 | `opacity` + `translateY(10px)` 交叉淡入，`0.34s`；离场档再下沉 6px 强化方向感 |
+| 结构 | `input[type=radio] × 6` + `.seg-bar > label` + `.seg-panes > .seg-pane × 6`，radio 只承担状态，切换逻辑不写在 JS 里 |
+| 外观 | **胶囊形**：轨道与滑块 `border-radius:999px`，顶部橙色 hairline 用 inset shadow 随圆角走 |
+| 滑块 | 有 GSAP 时 `xPercent`（`0.5s power3.out`）；无 GSAP 时退回 CSS `translateX(calc(100% * var(--seg-i)))` |
+| 内容 | 有 GSAP 时 `autoAlpha` + `y` 用 timeline 交叉（出 0.2s / 入 0.42s）；无 GSAP 时 CSS `opacity + translateY` |
 | 档位 | `--seg-n` 控制等分宽度；`--seg-i` 由第 n 个 radio `:checked` 赋值，新增档位只补两条规则 |
 | 变量 | `--seg-n / --seg-h / --seg-pad / --seg-dur / --seg-ease / --seg-fade-ease`，颜色沿用全局 token |
-| 无障碍 | radio 保留键盘可达，`:focus-visible` 有焦点环；`prefers-reduced-motion` 下关闭过渡 |
+| 无障碍 | radio 保留键盘可达（方向键可切档），`:focus-visible` 有焦点环；`prefers-reduced-motion` 下关闭过渡 |
 
-**实测**：点击后 150ms 采样，旧档 opacity 0.24、新档 0.78 —— 两档确实在交叉过渡，不是瞬间替换；滑块 `matrix` 位移随档位变化；6 档行数 12/3/6/4/14/3 全对。界面自检从 55 项增至 **57 项**。
+**GSAP 增强层**（`server/static/seg.js`，按 gsap-core / gsap-timeline 技能写）：
+- 只有检测到 `window.gsap` 且非 `?noanim`、非 `prefers-reduced-motion` 时才给 `.seg` 加 `seg--anim`，CSS 过渡同时被关掉，避免两套动画叠加。
+- 用 timeline + position 参数把「滑块位移 / 旧档淡出 / 新档上浮」压在同一段时间里；快速连点时 `kill()` 旧时间线只留最新一条。
+- 用 transform 别名 `xPercent` 与 `autoAlpha`，不碰 `left/width`；`autoAlpha:0` 自带 `visibility:hidden`，隐藏档不会挡住点击。
+- 窗口尺寸变化时只 `gsap.set` 归位，不重播。
+
+**实测**：点击后 150ms 采样，旧档 opacity 0.24、新档 0.78（CSS 模式）——两档确实在交叉过渡；GSAP 模式下 120ms 滑块已在途中（x=518 / 终点 734），最终精确落在 3 格；连点「零件→BOM」后落到第 5 格、BOM 档 opacity 1；方向键可从零件切到仓库。6 档行数 12/3/6/4/14/3 全对，界面自检 **57 项**、链路 **10 项**全过、0 JS 报错。
 
 另有一份**独立可跑的组件演示页** `prototype/switch-demo.html`（不依赖本系统，直接双击打开）：
 套餐定价 2 档 / 仓库状况 3 档（WH01/WH02/WH03，含停用仓空状态）/ 库存视图 3 档，三套都复用同一段 CSS。
