@@ -762,12 +762,12 @@ table.t.tight th{font-size:10.5px}
 .seg > input:focus-visible ~ .seg-bar label{outline:1px solid var(--orange); outline-offset:-3px}
 
 /* 婊戝潡浣嶇疆锛? 妗ｏ級 */
-.seg > input:nth-of-type(1):checked ~ .seg-bar .seg-thumb{--seg-i:0}
-.seg > input:nth-of-type(2):checked ~ .seg-bar .seg-thumb{--seg-i:1}
-.seg > input:nth-of-type(3):checked ~ .seg-bar .seg-thumb{--seg-i:2}
-.seg > input:nth-of-type(4):checked ~ .seg-bar .seg-thumb{--seg-i:3}
-.seg > input:nth-of-type(5):checked ~ .seg-bar .seg-thumb{--seg-i:4}
-.seg > input:nth-of-type(6):checked ~ .seg-bar .seg-thumb{--seg-i:5}
+.seg:not(.seg--anim) > input:nth-of-type(1):checked ~ .seg-bar .seg-thumb{--seg-i:0}
+.seg:not(.seg--anim) > input:nth-of-type(2):checked ~ .seg-bar .seg-thumb{--seg-i:1}
+.seg:not(.seg--anim) > input:nth-of-type(3):checked ~ .seg-bar .seg-thumb{--seg-i:2}
+.seg:not(.seg--anim) > input:nth-of-type(4):checked ~ .seg-bar .seg-thumb{--seg-i:3}
+.seg:not(.seg--anim) > input:nth-of-type(5):checked ~ .seg-bar .seg-thumb{--seg-i:4}
+.seg:not(.seg--anim) > input:nth-of-type(6):checked ~ .seg-bar .seg-thumb{--seg-i:5}
 
 /* 閫変腑妗ｆ枃瀛楃偣浜?*/
 .seg > input:nth-of-type(1):checked ~ .seg-bar label:nth-of-type(1),
@@ -790,24 +790,27 @@ table.t.tight th{font-size:10.5px}
 .seg-pane > .card{flex:1; min-height:0; display:flex; flex-direction:column}
 .seg-pane > .card > .in{flex:1; min-height:0; overflow:auto}
 
-.seg > input:nth-of-type(1):checked ~ .seg-panes .seg-pane:nth-child(1),
-.seg > input:nth-of-type(2):checked ~ .seg-panes .seg-pane:nth-child(2),
-.seg > input:nth-of-type(3):checked ~ .seg-panes .seg-pane:nth-child(3),
-.seg > input:nth-of-type(4):checked ~ .seg-panes .seg-pane:nth-child(4),
-.seg > input:nth-of-type(5):checked ~ .seg-panes .seg-pane:nth-child(5),
-.seg > input:nth-of-type(6):checked ~ .seg-panes .seg-pane:nth-child(6){
+.seg:not(.seg--anim) > input:nth-of-type(1):checked ~ .seg-panes .seg-pane:nth-child(1),
+.seg:not(.seg--anim) > input:nth-of-type(2):checked ~ .seg-panes .seg-pane:nth-child(2),
+.seg:not(.seg--anim) > input:nth-of-type(3):checked ~ .seg-panes .seg-pane:nth-child(3),
+.seg:not(.seg--anim) > input:nth-of-type(4):checked ~ .seg-panes .seg-pane:nth-child(4),
+.seg:not(.seg--anim) > input:nth-of-type(5):checked ~ .seg-panes .seg-pane:nth-child(5),
+.seg:not(.seg--anim) > input:nth-of-type(6):checked ~ .seg-panes .seg-pane:nth-child(6){
   opacity:1; transform:none; pointer-events:auto;
 }
-.seg > input:nth-of-type(1):checked ~ .seg-panes .seg-pane:not(:nth-child(1)),
-.seg > input:nth-of-type(2):checked ~ .seg-panes .seg-pane:not(:nth-child(2)),
-.seg > input:nth-of-type(3):checked ~ .seg-panes .seg-pane:not(:nth-child(3)),
-.seg > input:nth-of-type(4):checked ~ .seg-panes .seg-pane:not(:nth-child(4)),
-.seg > input:nth-of-type(5):checked ~ .seg-panes .seg-pane:not(:nth-child(5)),
-.seg > input:nth-of-type(6):checked ~ .seg-panes .seg-pane:not(:nth-child(6)){
+.seg:not(.seg--anim) > input:nth-of-type(1):checked ~ .seg-panes .seg-pane:not(:nth-child(1)),
+.seg:not(.seg--anim) > input:nth-of-type(2):checked ~ .seg-panes .seg-pane:not(:nth-child(2)),
+.seg:not(.seg--anim) > input:nth-of-type(3):checked ~ .seg-panes .seg-pane:not(:nth-child(3)),
+.seg:not(.seg--anim) > input:nth-of-type(4):checked ~ .seg-panes .seg-pane:not(:nth-child(4)),
+.seg:not(.seg--anim) > input:nth-of-type(5):checked ~ .seg-panes .seg-pane:not(:nth-child(5)),
+.seg:not(.seg--anim) > input:nth-of-type(6):checked ~ .seg-panes .seg-pane:not(:nth-child(6)){
   transform:translateY(-6px);
 }
+/* 减弱动效：不硬切，只把时长压到 0.18s —— 观感仍是"滑过去"，但幅度短、不晃眼 */
 @media (prefers-reduced-motion: reduce){
-  .seg-thumb,.seg-pane,.seg-bar label{transition:none !important}
+  .seg-thumb{transition-duration:.18s !important}
+  .seg-pane{transition-duration:.18s !important}
+  .seg-bar label{transition:none !important}
 }
 
 

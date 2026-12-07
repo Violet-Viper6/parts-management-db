@@ -1,4 +1,4 @@
-﻿/* ==========================================================================
+/* ==========================================================================
    分段切换（.seg）· GSAP 增强层
    --------------------------------------------------------------------------
    分工：
@@ -13,8 +13,12 @@
 (function () {
   const params = new URLSearchParams(location.search);
   const NOANIM = params.get('noanim') === '1';
-  const REDUCE = window.matchMedia &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /* motion=1 强制播动画；motion=0 强制关（调试/对比用） */
+  const MOTION = params.get('motion');
+  const REDUCE = MOTION === '1' ? false
+    : MOTION === '0' ? true
+      : (window.matchMedia &&
+         window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
   if (!window.gsap || NOANIM || REDUCE) {
     document.documentElement.classList.add('seg-css');   // 纯 CSS 模式
