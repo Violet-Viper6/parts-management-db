@@ -1,4 +1,4 @@
-# 阶段 4 验证记录（应用最小闭环）
+﻿# 阶段 4 验证记录（应用最小闭环）
 
 > 日期：2026-12-07 ｜ 对应报告：5.1 功能实现、5.6 系统界面、7.x 测试
 > 结论：**接口 56 项、界面 57 项、界面操作链路 10 项全部通过；6 项账实一致性检查全部为 0。**
@@ -120,8 +120,8 @@
 | --- | --- |
 | 结构 | `input[type=radio] × 6` + `.seg-bar > label` + `.seg-panes > .seg-pane × 6`，radio 只承担状态，切换逻辑不写在 JS 里 |
 | 外观 | **胶囊形**：轨道与滑块 `border-radius:999px`，顶部橙色 hairline 用 inset shadow 随圆角走 |
-| 滑块 | 有 GSAP 时 `xPercent`（`0.5s power3.out`）；无 GSAP 时退回 CSS `translateX(calc(100% * var(--seg-i)))` |
-| 内容 | 有 GSAP 时 `autoAlpha` + `y` 用 timeline 交叉（出 0.2s / 入 0.42s）；无 GSAP 时 CSS `opacity + translateY` |
+| 滑块 | 有 GSAP 时 `xPercent`（`0.46s power2.inOut`，起步慢→中段快→末段收住）；无 GSAP 时退回 CSS `translateX(calc(100% * var(--seg-i)))` 0.42s ease-in-out |
+| 内容 | 有 GSAP 时**按方向滑动**：旧页朝移动方向滑出 26px 并淡出（0.24s），新页从反方向 30px 处滑入（0.46s）；无 GSAP 时 CSS `opacity + translateY` |
 | 档位 | `--seg-n` 控制等分宽度；`--seg-i` 由第 n 个 radio `:checked` 赋值，新增档位只补两条规则 |
 | 变量 | `--seg-n / --seg-h / --seg-pad / --seg-dur / --seg-ease / --seg-fade-ease`，颜色沿用全局 token |
 | 无障碍 | radio 保留键盘可达（方向键可切档），`:focus-visible` 有焦点环；`prefers-reduced-motion` 下关闭过渡 |
@@ -132,7 +132,7 @@
 - 用 transform 别名 `xPercent` 与 `autoAlpha`，不碰 `left/width`；`autoAlpha:0` 自带 `visibility:hidden`，隐藏档不会挡住点击。
 - 窗口尺寸变化时只 `gsap.set` 归位，不重播。
 
-**实测**：点击后 150ms 采样，旧档 opacity 0.24、新档 0.78（CSS 模式）——两档确实在交叉过渡；GSAP 模式下 120ms 滑块已在途中（x=518 / 终点 734），最终精确落在 3 格；连点「零件→BOM」后落到第 5 格、BOM 档 opacity 1；方向键可从零件切到仓库。6 档行数 12/3/6/4/14/3 全对，界面自检 **57 项**、链路 **10 项**全过、0 JS 报错。
+**实测**：点击后 150ms 采样，旧档 opacity 0.24、新档 0.78（CSS 模式）——两档确实在交叉过渡；GSAP 模式下 40ms 间隔采样位移曲线为 0→3→4→51→110→202→334→483→602→661→708→727→734（S 形、无跳变），约 520ms 落位；最终精确落在 3 格；连点「零件→BOM」后落到第 5 格、BOM 档 opacity 1；方向键可从零件切到仓库。6 档行数 12/3/6/4/14/3 全对，界面自检 **57 项**、链路 **10 项**全过、0 JS 报错。
 
 另有一份**独立可跑的组件演示页** `prototype/switch-demo.html`（不依赖本系统，直接双击打开）：
 套餐定价 2 档 / 仓库状况 3 档（WH01/WH02/WH03，含停用仓空状态）/ 库存视图 3 档，三套都复用同一段 CSS。
@@ -161,3 +161,4 @@ cd server && ..\.venv\Scripts\python.exe app.py
 ..\.venv\Scripts\python.exe server\tools\ui_flow.py
 ..\.venv\Scripts\python.exe server\tools\shots.py
 ```
+

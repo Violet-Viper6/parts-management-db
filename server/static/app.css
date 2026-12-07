@@ -717,7 +717,7 @@ table.t.tight th{font-size:10.5px}
    妗ｄ綅鏁伴噺鐢?--seg-n 鎺у埗锛堝綋鍓?6 妗ｏ紝瑙勫垯瑙佷笅鏂?:nth-of-type锛?   ========================================================================== */
 .seg{
   --seg-n:2; --seg-h:42px; --seg-pad:4px;
-  --seg-dur:.38s; --seg-ease:cubic-bezier(.22,1,.36,1);
+  --seg-dur:.42s; --seg-ease:cubic-bezier(.4,0,.2,1);
   --seg-fade-ease:cubic-bezier(.4,0,.2,1);
   display:flex; flex-direction:column; flex:1; min-height:0;
 }
@@ -780,11 +780,12 @@ table.t.tight th{font-size:10.5px}
 }
 
 /* 鍐呭鍖猴細缁濆鍙犳斁锛岀埗绾у繀椤荤粰楂樺害锛?seg 宸?flex:1锛?*/
-.seg-panes{position:relative; flex:1; min-height:0; margin-top:14px}
+.seg-panes{position:relative; flex:1; min-height:0; margin-top:14px; overflow:hidden}
 .seg-pane{
   position:absolute; inset:0; display:flex; flex-direction:column;
   opacity:0; transform:translateY(10px); pointer-events:none;
-  transition:opacity .34s var(--seg-fade-ease), transform .34s var(--seg-ease);
+  will-change:transform,opacity;
+  transition:opacity .4s var(--seg-fade-ease), transform .4s var(--seg-ease);
 }
 .seg-pane > .card{flex:1; min-height:0; display:flex; flex-direction:column}
 .seg-pane > .card > .in{flex:1; min-height:0; overflow:auto}
@@ -808,5 +809,6 @@ table.t.tight th{font-size:10.5px}
 @media (prefers-reduced-motion: reduce){
   .seg-thumb,.seg-pane,.seg-bar label{transition:none !important}
 }
+
 
 

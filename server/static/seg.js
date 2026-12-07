@@ -1,4 +1,4 @@
-/* ==========================================================================
+﻿/* ==========================================================================
    分段切换（.seg）· GSAP 增强层
    --------------------------------------------------------------------------
    分工：
@@ -49,6 +49,7 @@
         const next = indexOfChecked();
         if (next === current) return;
 
+        const dir = next > current ? 1 : -1;   // 先判方向，再更新 current
         const out = panes[current];
         const into = panes[next];
         current = next;
@@ -56,20 +57,26 @@
         if (tl) tl.kill();                 // 快速连点时只留最新一条
         tl = gsap.timeline({ defaults: { overwrite: 'auto' } });
 
+        /* 滑块：从当前所在格一路滑到目标格。
+           用 power2.inOut —— 起步慢、中段加速、末段收住，第一帧就不会"弹射"出去 */
         tl.to(thumb, {
           xPercent: next * 100,
-          duration: .5,
-          ease: 'power3.out',              // 先快后缓，收尾像"吸附"
+          duration: .46,
+          ease: 'power2.inOut',
         }, 0);
 
+        /* 旧页：顺着移动方向滑出去并淡出 */
         if (out) {
-          tl.to(out, { autoAlpha: 0, y: -8, duration: .2, ease: 'power1.in' }, 0);
+          tl.to(out, {
+            autoAlpha: 0, x: -26 * dir, duration: .24, ease: 'power1.in',
+          }, 0);
         }
+        /* 新页：从反方向滑进来（这就是"选中类型对应的页面切换"） */
         if (into) {
           tl.fromTo(into,
-            { autoAlpha: 0, y: 14 },
-            { autoAlpha: 1, y: 0, duration: .42, ease: 'power2.out' },
-            .06);
+            { autoAlpha: 0, x: 30 * dir, y: 0 },
+            { autoAlpha: 1, x: 0, y: 0, duration: .46, ease: 'power2.out' },
+            .05);
         }
       });
     });
@@ -80,3 +87,4 @@
     });
   }
 })();
+
