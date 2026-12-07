@@ -114,6 +114,9 @@
 
 ## 七、可复现步骤
 
+> 跑界面断言前**先重灌一次 `07_seed.sql`**：`ui_check` 的部分断言依赖初始单据状态（如"首张待审核领用单"），
+> 手工演示或上一轮 `ui_flow` 改过状态后会误报。
+
 ```
 # 1) 建库（root）
 mysql --host=127.0.0.1 --port=3311 --user=root --password=*** --default-character-set=utf8mb4 < db/schema/01_schema.sql

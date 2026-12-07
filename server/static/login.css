@@ -131,3 +131,13 @@
   :is(.no-gsap, .no-anim) .side li{
     opacity:1 !important; transform:none !important;
   }
+/* 字号与业务台同步放大半档（2026-12-07） */
+.gate-top .clock{font-size:15px}
+.subtitle{font-size:15px}
+.login-card .card-title{font-size:13px}
+.field span{font-size:12px}
+.field input{font-size:15px; padding:12px}
+.login-btn{font-size:14px}
+.login-card .tip,.login-card .err{font-size:12px}
+.gate-foot{font-size:12px}
+.app-top .who{font-size:13px}
