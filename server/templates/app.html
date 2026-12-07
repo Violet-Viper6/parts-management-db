@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>零件管理系统 · 业务台</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="{{ url_for('static', filename='app.css', v='9') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='app.css', v='10') }}">
 </head>
 <body>
 
@@ -115,6 +115,27 @@
         <span class="chip" id="masterChip">part / warehouse / supplier</span>
       </div>
     </div>
+    <!-- 概览条：非对称跨度，主卡给零件总数 -->
+    <div class="sum-strip">
+      <div class="sum-card sum-main">
+        <div class="sum-k">零件总数 / PARTS</div>
+        <div class="sum-dn" id="dnParts" aria-label="0"></div>
+        <div class="sum-n">含停用零件 · 6 个业务页签共享一份主数据</div>
+      </div>
+      <div class="sum-card">
+        <div class="sum-k">仓库 / WAREHOUSES</div>
+        <div class="sum-dn" id="dnWh" aria-label="0"></div>
+      </div>
+      <div class="sum-card">
+        <div class="sum-k">供应商 / SUPPLIERS</div>
+        <div class="sum-dn" id="dnSup" aria-label="0"></div>
+      </div>
+      <div class="sum-card">
+        <div class="sum-k">供应价版本 / PRICES</div>
+        <div class="sum-dn" id="dnPrice" aria-label="0"></div>
+      </div>
+    </div>
+
     <div class="pb grow">
       <div class="seg" id="masterSeg" style="--seg-n:6">
         <input type="radio" name="mtab" id="mt-parts" checked>
@@ -523,11 +544,12 @@ window.__SESSION__ = {
 </script>
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/SplitText.min.js"></script>
-<script src="{{ url_for('static', filename='panels.js', v='9') }}"></script>
-<script src="{{ url_for('static', filename='app.js', v='9') }}"></script>
-<script src="{{ url_for('static', filename='seg.js', v='9') }}"></script>
+<script src="{{ url_for('static', filename='panels.js', v='10') }}"></script>
+<script src="{{ url_for('static', filename='app.js', v='10') }}"></script>
+<script src="{{ url_for('static', filename='seg.js', v='10') }}"></script>
 </body>
 </html>
+
 
 
 
