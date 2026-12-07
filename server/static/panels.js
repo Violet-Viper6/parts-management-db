@@ -190,17 +190,17 @@ async function loadDashboard() {
   ).join('') : emptyRow(5, '没有低于安全库存的零件');
 
   const mx = Number(d.top_max) || 1;
-  const N = 28;
   $('#dashTop').innerHTML = d.top.length ? d.top.map(r => {
-    const on = Math.max(1, Math.round(Number(r.qty) / mx * N));
-    let dots = '';
-    for (let i = 0; i < N; i++) {
-      dots += '<i class="' + (i < on ? 'on' : '') + '" style="transition-delay:' + (i * 8) + 'ms"></i>';
-    }
-    return '<li><span class="nm">' + esc(r.part_name) + '</span>' +
-      '<span class="tk">' + dots + '</span>' +
-      '<span class="vl">' + num(r.qty) + '</span></li>';
+    const w = Math.max(3, Number(r.qty) / mx * 100);
+    return '<li><div class="lbl"><span>' + esc(r.part_name) + '</span>' +
+      '<span>' + num(r.qty) + '</span></div>' +
+      '<div class="track"><div class="fill" data-w="' + w.toFixed(1) + '"></div></div></li>';
   }).join('') : '<li class="empty">本月还没有已发料的领用</li>';
+
+  // 长条：先归零，再在下一帧长出来（轻量、只动 width）
+  requestAnimationFrame(() => {
+    $$('#dashTop .fill').forEach(f => { f.style.width = (f.dataset.w || 0) + '%'; });
+  });
 }
 
 /* ==========================================================================

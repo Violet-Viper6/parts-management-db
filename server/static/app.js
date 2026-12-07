@@ -330,6 +330,7 @@ function openPanel(key) {
   activePanel = panel;
   panel.classList.add('on');
   panel.style.display = 'flex';
+  document.body.classList.add('panel-on');   // 面板打开时收起欢迎层，避免半透叠影
 
   if (!HAS_GSAP) {                       // 断网 / 无 GSAP：直接显示，不做动效
     panel.style.opacity = 1;
@@ -366,6 +367,7 @@ function closePanel() {
   if (!activePanel) return;
   const p = activePanel;
   activePanel = null;
+  document.body.classList.remove('panel-on');
   if (!HAS_GSAP) { p.classList.remove('on'); p.style.display = 'none'; return; }
   gsap.killTweensOf(p);
   gsap.to(p, {

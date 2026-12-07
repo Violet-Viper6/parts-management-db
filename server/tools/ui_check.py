@@ -56,9 +56,14 @@ def main():
         chk("流水表有数据", pg.locator("#dashFlow tr").count() >= 1, pg.locator("#dashFlow tr").count())
         chk("待办列表有数据", pg.locator("#dashTodo li").count() >= 1)
         chk("预警表有数据", pg.locator("#dashAlerts tr").count() >= 1)
-        chk("消耗 Top 有点阵条", pg.locator("#dashTop li").count() >= 1)
-        chk("点阵条有激活点", pg.locator("#dashTop .tk i.on").count() > 0,
-            pg.locator("#dashTop .tk i.on").count())
+        chk("消耗 Top 有长条", pg.locator("#dashTop li").count() >= 1)
+        chk("长条已填充（不是 0%）",
+            pg.locator("#dashTop .fill").count() >= 1 and
+            pg.eval_on_selector("#dashTop .fill", "e=>e.style.width") not in ("", "0%"),
+            pg.eval_on_selector("#dashTop .fill", "e=>e.style.width"))
+        chk("主卡只剩玻璃底、没有多余渐变",
+            pg.eval_on_selector(".db-hero", "e=>getComputedStyle(e).backgroundImage") == "none",
+            pg.eval_on_selector(".db-hero", "e=>getComputedStyle(e).backgroundImage"))
 
         print("\n[4] 基础数据 6 档（纯 CSS 切换）")
         pg.goto(BASE + "/?demo=panel:master&noanim=1", wait_until="networkidle"); pg.wait_for_timeout(900)
