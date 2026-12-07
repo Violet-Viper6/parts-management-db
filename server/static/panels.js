@@ -45,70 +45,6 @@ function toast(msg) {
   else console.warn(msg);
 }
 
-/* ---------------- 点阵数字（基础数据概览条用） ----------------
-   5×7 点阵：只画数字，点尺寸/间距在 CSS 里统一（.dn-dot / .dn-d）
-   更新时同一个数字不重建，只有变化的数字才逐点亮起 —— 对应"仅对变化的点位过渡" */
-const GLYPHS = {
-  '0': ['01110', '10001', '10001', '10001', '10001', '10001', '01110'],
-  '1': ['00100', '01100', '00100', '00100', '00100', '00100', '01110'],
-  '2': ['01110', '10001', '00001', '00010', '00100', '01000', '11111'],
-  '3': ['11111', '00010', '00100', '00010', '00001', '10001', '01110'],
-  '4': ['00010', '00110', '01010', '10010', '11111', '00010', '00010'],
-  '5': ['11111', '10000', '11110', '00001', '00001', '10001', '01110'],
-  '6': ['00110', '01000', '10000', '11110', '10001', '10001', '01110'],
-  '7': ['11111', '00001', '00010', '00100', '01000', '01000', '01000'],
-  '8': ['01110', '10001', '10001', '01110', '10001', '10001', '01110'],
-  '9': ['01110', '10001', '10001', '01111', '00001', '00010', '01100'],
-};
-
-function dotNumber(el, text) {
-  if (!el) return;
-  const chars = String(text).split('');
-  el.setAttribute('aria-label', text);
-
-  while (el.childElementCount > chars.length) el.lastElementChild.remove();
-  while (el.childElementCount < chars.length) {
-    const d = document.createElement('span');
-    d.className = 'dn-d';
-    el.appendChild(d);
-  }
-
-  chars.forEach((ch, i) => {
-    const d = el.children[i];
-    if (d.dataset.ch === ch) return;          // 没变化的数字不动
-    d.dataset.ch = ch;
-    d.innerHTML = '';
-    const g = GLYPHS[ch];
-    if (!g) { d.style.width = '4px'; d.style.height = '1px'; return; }
-    d.style.width = ''; d.style.height = '';
-
-    const frag = document.createDocumentFragment();
-    for (let r = 0; r < 7; r++) {
-      for (let c = 0; c < 5; c++) {
-        const dot = document.createElement('i');
-        dot.className = 'dn-dot';
-        if (g[r][c] === '1') {
-          dot.dataset.lit = '1';
-          dot.style.transitionDelay = ((r * 5 + c) * 6) + 'ms';   // 逐点亮起
-        }
-        frag.appendChild(dot);
-      }
-    }
-    d.appendChild(frag);
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      d.querySelectorAll('[data-lit]').forEach(x => x.classList.add('on'));
-    }));
-  });
-}
-
-function syncSummary() {
-  [['#dnParts', '#cntParts'], ['#dnWh', '#cntWh'],
-   ['#dnSup', '#cntSup'], ['#dnPrice', '#cntPrice']].forEach(([dn, cnt]) => {
-    const a = $(dn), b = $(cnt);
-    if (a && b) dotNumber(a, (b.textContent || '0').trim());
-  });
-}
-
 /* ---------------- 弹窗 ---------------- */
 let modalCtx = null;
 function openModal(title, bodyHtml, onOk, okText) {
@@ -203,7 +139,6 @@ async function loadMaster() {
     renderParts(o), renderWarehouses(), renderCategories(o),
     renderSuppliers(), renderSupplies(), renderBom(o),
   ]);
-  syncSummary();
 }
 
 async function renderParts(o) {
@@ -231,7 +166,6 @@ async function renderParts(o) {
       '<option value="' + c.id + '">' + esc((c.level == 2 ? '└ ' : '') + c.cat_name) + '</option>').join('');
     catSel.dataset.built = '1';
   }
-  syncSummary();                 // 筛选后概览条的数字跟着变
 }
 
 async function renderWarehouses() {
