@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>零件管理系统 · 业务台</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="{{ url_for('static', filename='app.css', v='18') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='app.css', v='19') }}">
 </head>
 <body>
 
@@ -245,15 +245,24 @@
           <!-- 供应价 -->
           <section class="seg-pane" data-pane="supplies">
             <div class="card">
-              <h3>供应价 <small>supply · 按生效日期版本化 · 共 <span id="cntPrice">—</span> 条</small></h3>
+              <h3>供应价 <small>supply · 价格记录 · <span id="cntPrice">—</span></small></h3>
               <div class="toolbar" style="padding:0 10px 8px">
-                <span class="tip">同供应商同零件可有多条价格版本，最新生效日期生效</span>
+                <input class="q" id="kwSup" placeholder="按零件编码 / 名称 / 供应商搜索，回车" style="width:270px">
+                <span class="tip">同一零件可有多家供应商、多条价格记录；取哪条由人工判断</span>
                 <span class="sp"></span>
                 <button class="btn pri" id="addPrice" data-act="add" data-tab="supplies">新增供应价</button>
               </div>
               <div class="in">
                 <table class="t">
-                  <thead><tr><th>零件</th><th>供应商</th><th>生效日期</th><th class="r">供应价</th><th class="r">供货周期</th><th class="r">起订量</th><th>版本</th><th>操作</th></tr></thead>
+                  <thead><tr>
+                    <th class="srt" data-sort-tab="supplies" data-sort-key="code">零件<span class="ar"></span></th>
+                    <th class="srt" data-sort-tab="supplies" data-sort-key="supplier">供应商<span class="ar"></span></th>
+                    <th class="r srt" data-sort-tab="supplies" data-sort-key="price">供应价<span class="ar"></span></th>
+                    <th class="srt" data-sort-tab="supplies" data-sort-key="date">价格记录日期<span class="ar"></span></th>
+                    <th class="r srt" data-sort-tab="supplies" data-sort-key="lead">供货周期<span class="ar"></span></th>
+                    <th class="r srt" data-sort-tab="supplies" data-sort-key="moq">起订量<span class="ar"></span></th>
+                    <th>操作</th>
+                  </tr></thead>
                   <tbody id="rowsPrice"></tbody>
                 </table>
               </div>
@@ -562,9 +571,9 @@ window.__SESSION__ = {
 </script>
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/SplitText.min.js"></script>
-<script src="{{ url_for('static', filename='panels.js', v='18') }}"></script>
-<script src="{{ url_for('static', filename='app.js', v='18') }}"></script>
-<script src="{{ url_for('static', filename='seg.js', v='18') }}"></script>
+<script src="{{ url_for('static', filename='panels.js', v='19') }}"></script>
+<script src="{{ url_for('static', filename='app.js', v='19') }}"></script>
+<script src="{{ url_for('static', filename='seg.js', v='19') }}"></script>
 </body>
 </html>
 

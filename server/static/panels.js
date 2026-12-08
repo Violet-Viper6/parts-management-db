@@ -35,6 +35,7 @@ document.addEventListener('click', e => {
   else { st.key = ''; st.dir = 'asc'; }                        // 再点 → 取消
   paintSort(tab);
   if (tab === 'parts') renderParts(OPT || { categories: [] });
+  else if (tab === 'supplies') renderSupplies();
 });
 
 
@@ -345,18 +346,28 @@ async function renderSuppliers() {
 }
 
 async function renderSupplies() {
-  const rows = await API('/api/supplies');
-  $('#cntPrice').textContent = rows.length;
+  const kw = ($('#kwSup').value || '').trim();
+  const q = [];
+  if (kw) q.push('keyword=' + encodeURIComponent(kw));
+  const st = SORT.supplies;
+  if (st && st.key) { q.push('sort=' + st.key); q.push('dir=' + st.dir); }
+  const rows = await API('/api/supplies' + (q.length ? '?' + q.join('&') : ''));
+  const total = rows.__total;
+  $('#cntPrice').textContent = (total != null && total > rows.length)
+    ? rows.length + ' 条 / 共 ' + total + ' 条（已截断，请用搜索缩小）'
+    : rows.length + ' 条';
+  paintSort('supplies');
   $('#rowsPrice').innerHTML = rows.length ? rows.map(s =>
     '<tr><td><span class="code">' + esc(s.part_code) + '</span> ' + esc(s.part_name) + '</td>' +
     '<td>' + esc(s.supplier_name) + '</td>' +
+    '<td class="r">' + money(s.supply_price) + '</td>' +
     '<td class="m">' + esc(String(s.effective_date).slice(0, 10)) + '</td>' +
-    '<td class="r">' + money(s.supply_price) + '</td><td class="r">' + s.lead_time_days + ' 天</td>' +
+    '<td class="r">' + s.lead_time_days + ' 天</td>' +
     '<td class="r">' + num(s.min_order_qty) + '</td>' +
-    '<td>' + (s.is_latest == 1 ? '<span class="st ok">最新</span>' : '<span class="st off">历史</span>') + '</td>' +
-    '<td class="act"><a data-act="delSupply" data-tab="supplies" data-id="' + s.id + '" data-supplier="' + s.supplier_id +
+    '<td class="act"><a data-act="delSupply" data-tab="supplies" data-id="' + s.part_id + '-' + s.supplier_id +
+    '" data-supplier="' + s.supplier_id +
     '" data-part="' + s.part_id + '" data-eff="' + esc(String(s.effective_date).slice(0, 10)) + '">删除</a></td></tr>'
-  ).join('') : emptyRow(8);
+  ).join('') : emptyRow(7);
 }
 
 async function renderBom(o) {
@@ -421,9 +432,9 @@ document.addEventListener('click', async e => {
       return loadMaster();
     }
     if (act === 'delSupply') {
-      if (!await askConfirm({ title: '删除价格版本', text: '确认删除这个价格版本？', note: '只删这一条历史价，其它版本不受影响。', okText: '删除', danger: true })) return;
+      if (!await askConfirm({ title: '删除价格记录', text: '确认删除这条价格记录？', note: '只删这一条，其它供应商/其它日期的记录不受影响。', okText: '删除', danger: true })) return;
       await API('/api/supplies/' + a.dataset.supplier + '/' + a.dataset.part + '/' + a.dataset.eff, { method: 'DELETE' });
-      toast('价格版本已删除');
+      toast('价格记录已删除');
       return loadMaster();
     }
     if (act === 'delBom') {
@@ -894,6 +905,11 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   const catParts = $('#catParts');
   if (catParts) catParts.onchange = () => renderParts(OPT).catch(err => toast(err.message));
+
+  const kwSup = $('#kwSup');
+  if (kwSup) kwSup.addEventListener('keydown', e => {
+    if (e.key === 'Enter') renderSupplies().catch(err => toast(err.message));
+  });
 
   // 采购
   const cmp = $('#cmpPart'); if (cmp) cmp.onchange = () => loadCompare(cmp.value);

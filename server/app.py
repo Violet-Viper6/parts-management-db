@@ -67,6 +67,13 @@ def fail(msg, http=400, code=None):
     return jsonify({"code": code or http, "msg": msg, "data": None}), http
 
 
+def list_resp(rows, total):
+    """列表接口：主体仍是数组，真实总条数走 X-Total 响应头（截断可见、老调用方不破）。"""
+    resp = ok(rows)
+    resp.headers["X-Total"] = str(total)
+    return resp
+
+
 def db_error(e):
     """把 MySQL 的 SIGNAL 消息翻成人话（存储过程里用 SQLSTATE 45000 抛业务错误）。"""
     args = getattr(e, "args", ())
@@ -310,9 +317,7 @@ def api_parts():
         args, default=0)
     rows = db.query(base + where + order + " LIMIT 200", args)
     # 用响应头把总条数带出去：JSON 主体仍是数组，老调用方不受影响
-    resp = ok(rows)
-    resp.headers["X-Total"] = str(total)
-    return resp
+    return list_resp(rows, total)
 
 
 @app.route("/api/categories")
@@ -835,30 +840,56 @@ def api_supplier_edit(sid):
     return ok(None, "供应商已保存")
 
 
-# ------------------------------------------------------------------ 供应价（版本化）
+# ------------------------------------------------------------------ 供应价（价格记录）
+# 只记录"某供应商对某零件在某天报的价"，不再在页面上判断"最新/历史"：
+# 取哪一条由人工判断（同一零件可能有多家供应商、多家多条记录）。视图 v_supply_latest
+# 仍保留给「比价」用，但供应价列表不再依赖它。
+SUPPLY_SORTS = {
+    "code":     "p.part_code",
+    "supplier": "s.supplier_name",
+    "price":    "sp.supply_price",
+    "date":     "sp.effective_date",
+    "lead":     "sp.lead_time_days",
+    "moq":      "sp.min_order_qty",
+}
+
+
 @app.route("/api/supplies")
 @api_login_required
 @require_module("master")
 def api_supplies():
+    kw = (request.args.get("keyword") or "").strip()
     part_id = request.args.get("part_id", type=int)
-    sql = """SELECT sp.supplier_id, sp.part_id, sp.effective_date, sp.supply_price,
-                    sp.lead_time_days, sp.min_order_qty,
-                    s.supplier_code, s.supplier_name, s.credit_level,
-                    p.part_code, p.part_name, p.unit,
-                    CASE WHEN v.effective_date = sp.effective_date THEN 1 ELSE 0 END AS is_latest
-             FROM supply sp
-             JOIN supplier s ON s.id = sp.supplier_id
-             JOIN part     p ON p.id = sp.part_id
-             LEFT JOIN v_supply_latest v
-                    ON v.supplier_id = sp.supplier_id AND v.part_id = sp.part_id"""
-    args = []
+    base = """SELECT sp.supplier_id, sp.part_id, sp.effective_date, sp.supply_price,
+                     sp.lead_time_days, sp.min_order_qty,
+                     s.supplier_code, s.supplier_name, s.credit_level,
+                     p.part_code, p.part_name, p.unit
+              FROM supply sp
+              JOIN supplier s ON s.id = sp.supplier_id
+              JOIN part     p ON p.id = sp.part_id
+              WHERE 1=1"""
+    where, args = "", []
+    if kw:
+        where += " AND (p.part_code LIKE %s OR p.part_name LIKE %s OR s.supplier_name LIKE %s)"
+        args += ["%" + kw + "%"] * 3
     if part_id:
-        sql += " WHERE sp.part_id = %s"
+        where += " AND sp.part_id = %s"
         args.append(part_id)
+
     # 以前按 sp.part_id（内部自增主键）排，和页面上的编码无关，看起来毫无规律；
-    # 改成按"零件编码 → 供应商编码 → 生效日期倒序"，同一零件的各供应商版本自然挨在一起
-    sql += " ORDER BY p.part_code, s.supplier_code, sp.effective_date DESC LIMIT 300"
-    return ok(db.query(sql, args))
+    # 默认按"零件编码 → 供应商 → 价格记录日期倒序"，同一零件的各供应商记录自然挨在一起
+    sort = (request.args.get("sort") or "").strip()
+    order = " ORDER BY p.part_code, s.supplier_name, sp.effective_date DESC"
+    if sort in SUPPLY_SORTS:
+        order = " ORDER BY %s %s, p.part_code ASC, sp.effective_date DESC" % (
+            SUPPLY_SORTS[sort], "DESC" if (request.args.get("dir") or "").lower() == "desc" else "ASC")
+
+    total = db.scalar(
+        """SELECT COUNT(*) FROM supply sp
+           JOIN supplier s ON s.id = sp.supplier_id
+           JOIN part     p ON p.id = sp.part_id
+           WHERE 1=1""" + where, args, default=0)
+    return list_resp(db.query(base + where + order + " LIMIT 300", args), total)
 
 
 @app.route("/api/supplies", methods=["POST"])

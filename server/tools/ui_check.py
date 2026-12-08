@@ -112,6 +112,25 @@ def main():
         pcodes = [t.strip() for t in pg.locator("#rowsPrice tr td:first-child .code").all_inner_texts()]
         chk("供应价按零件编码升序", pcodes == sorted(pcodes) and len(pcodes) >= 5, pcodes[:4])
 
+        heads = [t.strip() for t in pg.locator("#masterPanes section[data-pane=supplies] th").all_inner_texts()]
+        chk("供应价列名含「价格记录日期」且没有「版本」列",
+            "价格记录日期" in heads and "版本" not in heads, heads)
+
+        sup_before = pg.locator("#rowsPrice tr").count()
+        pg.fill("#kwSup", "RELAY"); pg.press("#kwSup", "Enter"); pg.wait_for_timeout(750)
+        sup_after = pg.locator("#rowsPrice tr").count()
+        chk("供应价可按关键字检索", 1 <= sup_after < sup_before, (sup_before, sup_after))
+        pg.fill("#kwSup", ""); pg.press("#kwSup", "Enter"); pg.wait_for_timeout(750)
+
+        th_price_sup = "#masterPanes section[data-pane=supplies] th[data-sort-key=price]"
+        pg.click(th_price_sup); pg.wait_for_timeout(650)
+        sup_asc = pg.locator("#rowsPrice tr").first.locator("td").nth(2).inner_text().strip()
+        chk("供应价点表头升序（首行最便宜 0.25）", "0.25" in sup_asc, sup_asc)
+        pg.click(th_price_sup); pg.wait_for_timeout(650)
+        sup_desc = pg.locator("#rowsPrice tr").first.locator("td").nth(2).inner_text().strip()
+        chk("供应价再点降序（首行最贵 17.50）", "17.50" in sup_desc, sup_desc)
+        pg.click(th_price_sup); pg.wait_for_timeout(400)   # 取消排序，恢复默认
+
         # 零件表头：点一次升序、点两次降序、点三次取消
         pg.click("#masterTabs label[data-tab=parts]"); pg.wait_for_timeout(600)
         th_price = "#masterPanes section[data-pane=parts] th[data-sort-key=unit_price]"
