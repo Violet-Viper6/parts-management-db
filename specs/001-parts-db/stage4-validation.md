@@ -229,7 +229,17 @@ shots.py       0 console error / 0 pageerror
 
 截图：`prototype/shots-stage4/16-master-parts-sort.png`、`17-bom-grouped.png`、`18-compare-combo.png`。
 
-### 10.6 有意不做的部分（写进报告「局限」）
+### 10.6 比价下拉被下方卡片遮挡（层叠修复）
+
+现象：展开比价下拉后，列表落到「到货入库」卡片下面，只露出半截。
+
+根因**不是** `z-index` 给小了：`.card` 上的 `transform: matrix(1,0,0,1,0,0)`（面板进场动画的残留）会生成新的**层叠上下文**，`#cmpOpts` 的 `z-index:60` 被关在这张卡片内部，而「到货入库」卡片在 DOM 里更靠后，于是整层盖上来。
+
+修法：展开时给整张卡片加 `.cmp-on`（`position:relative; z-index:40`），收起时移除——JS 在 `input / focusin / 选中 / 点外部` 四处同步切换。
+
+验证：`elementFromPoint` 取列表底部命中的是 `LI`（而不是卡片）；1366×768 与 1600×1000 下 `ulBottom` 分别为 544 / 544，距面板底 194 / 426px，不会被 `panel{overflow:hidden}` 裁掉。`ui_check` 新增断言「比价下拉浮在下方卡片之上」（79 项）。
+
+### 10.7 有意不做的部分（写进报告「局限」）
 
 - **多层 BOM 展开与用量/成本卷积**未实现，当前仅支持单层父子关系。
 - **分页**未做，列表仍是 `LIMIT`；截断现在有提示，但不提供翻页。

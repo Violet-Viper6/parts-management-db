@@ -577,6 +577,7 @@ async function loadPurchase() {
     cmpPick(uniq[0]);                       // 默认还是选第一个，和以前行为一致
   } else {
     $('#cmpOpts').hidden = true;
+    cmpSetTop(false);
     $('#cmpList').innerHTML = '<li class="empty">先在「基础数据 → 供应价」里录入价格</li>';
   }
 }
@@ -599,12 +600,21 @@ function cmpPick(item) {
   CMP_CUR = item.id;
   $('#cmpKw').value = item.t;
   $('#cmpOpts').hidden = true;
+  cmpSetTop(false);
   loadCompare(item.id);
+}
+
+/* 卡片自身的 transform 会形成层叠上下文，单靠下拉的 z-index 顶不出去；
+   展开时把整张卡片抬到前面，收起时还原 */
+function cmpSetTop(on) {
+  const card = $('#cmpCombo') && $('#cmpCombo').closest('.card');
+  if (card) card.classList.toggle('cmp-on', on);
 }
 
 document.addEventListener('input', e => {
   if (e.target.id !== 'cmpKw') return;
   $('#cmpOpts').hidden = false;
+  cmpSetTop(true);
   cmpRenderOpts(e.target.value);
 });
 
@@ -613,6 +623,7 @@ document.addEventListener('focusin', e => {
   const cur = CMP_ITEMS.find(x => x.id === CMP_CUR);
   const same = cur && e.target.value === cur.t;
   $('#cmpOpts').hidden = false;
+  cmpSetTop(true);
   cmpRenderOpts(same ? '' : e.target.value);   // 已选中状态点进来，先展示全部
 });
 
@@ -627,7 +638,7 @@ document.addEventListener('mousedown', e => {
 document.addEventListener('click', e => {
   if (e.target.closest('#cmpCombo')) return;
   const ul = $('#cmpOpts');
-  if (ul) ul.hidden = true;
+  if (ul) { ul.hidden = true; cmpSetTop(false); }
 });
 
 async function loadCompare(partId) {

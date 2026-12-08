@@ -1049,6 +1049,10 @@ body.panel-on .welcome{
 .t tr.grp td{border-top:1px solid #35302a}
 
 /* ---------------- 比价：可搜索的零件下拉 ---------------- */
+/* 卡片的 transform（进场动画残留的 matrix）会生成新的层叠上下文，
+   下拉再高的 z-index 也出不去，会被下方「到货入库」卡片盖住。
+   所以展开时把整张卡片抬一层（cmp-on 由 JS 在开/关时切换）。 */
+.card.cmp-on{position:relative; z-index:40}
 .combo{position:relative}
 .combo .q{width:100%}
 .combo-list{position:absolute; z-index:60; left:0; right:0; top:calc(100% + 4px);

@@ -158,6 +158,17 @@ def main():
         pg.fill("#cmpKw", "WIRE"); pg.wait_for_timeout(400)
         opt_hit = pg.locator("#cmpOpts li[data-id]").count()
         chk("比价下拉可按输入过滤", 0 < opt_hit < opt_all, (opt_hit, opt_all))
+        # 层叠回归：卡片 transform 会生成层叠上下文，展开时整张卡要被抬起来，
+        # 否则下拉会被下方「到货入库」卡片盖住（曾出现）。
+        lay = pg.evaluate("""() => {
+          const ul = document.querySelector('#cmpOpts');
+          const r = ul.getBoundingClientRect();
+          const card = ul.closest('.card');
+          const top = document.elementFromPoint(r.left + 20, r.bottom - 6);
+          return { z: getComputedStyle(card).zIndex, cls: card.className,
+                   hit: top ? top.tagName : 'none' };
+        }""")
+        chk("比价下拉浮在下方卡片之上", lay["hit"] == "LI" and lay["z"] == "40", lay)
         pg.locator("#cmpOpts li[data-id]").first.click(); pg.wait_for_timeout(700)
         chk("选中后输入框回填且比价刷新", "WIRE" in pg.input_value("#cmpKw"), pg.input_value("#cmpKw"))
         chk("比价结果仍是该零件的供应商", pg.locator("#cmpList li").count() >= 1, pg.locator("#cmpList li").count())
