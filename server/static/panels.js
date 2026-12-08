@@ -12,6 +12,32 @@ const $$ = s => Array.from(document.querySelectorAll(s));
 const S = window.__SESSION__ || { perms: [], wperms: [] };
 const hasPerm = p => (S.wperms || []).indexOf(p) !== -1;
 
+/* ---------------- 表头排序（点击切换 升序 → 降序 → 取消） ---------------- */
+const SORT = {};   // tab -> { key, dir }
+
+function paintSort(tab) {
+  const st = SORT[tab] || {};
+  $$('#masterPanes th[data-sort-tab="' + tab + '"]').forEach(th => {
+    const on = th.dataset.sortKey === st.key;
+    th.classList.toggle('on', on);
+    const ar = th.querySelector('.ar');
+    if (ar) ar.textContent = on ? (st.dir === 'desc' ? '▼' : '▲') : '';
+  });
+}
+
+document.addEventListener('click', e => {
+  const th = e.target.closest('#masterPanes th[data-sort-key]');
+  if (!th) return;
+  const tab = th.dataset.sortTab, key = th.dataset.sortKey;
+  const st = SORT[tab] || (SORT[tab] = { key: '', dir: 'asc' });
+  if (st.key !== key) { st.key = key; st.dir = 'asc'; }        // 换列 → 从升序开始
+  else if (st.dir === 'asc') { st.dir = 'desc'; }              // 同列 → 降序
+  else { st.key = ''; st.dir = 'asc'; }                        // 再点 → 取消
+  paintSort(tab);
+  if (tab === 'parts') renderParts(OPT || { categories: [] });
+});
+
+
 /* ---------------- 基础工具 ---------------- */
 async function API(path, opt = {}) {
   const cfg = { credentials: 'same-origin', ...opt };
@@ -24,7 +50,13 @@ async function API(path, opt = {}) {
   let j = null;
   try { j = await r.json(); } catch (e) { throw new Error('接口返回异常（HTTP ' + r.status + '）'); }
   if (j.code !== 0) throw new Error(j.msg || '操作失败');
-  return j.data;
+  // 列表接口会把"总条数"放在 X-Total 响应头里（JSON 主体保持数组不变）
+  const d = j.data;
+  const tot = r.headers.get('X-Total');
+  if (tot != null && d && typeof d === 'object') {
+    try { Object.defineProperty(d, '__total', { value: Number(tot), enumerable: false }); } catch (e) { /* 冻结对象忽略 */ }
+  }
+  return d;
 }
 const money = v => '¥' + Number(v || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const num = v => Number(v || 0).toLocaleString('zh-CN', { maximumFractionDigits: 3 });
@@ -243,8 +275,14 @@ async function renderParts(o) {
   const q = [];
   if (kw) q.push('keyword=' + encodeURIComponent(kw));
   if (cat) q.push('category_id=' + cat);
+  const st = SORT.parts;
+  if (st && st.key) { q.push('sort=' + st.key); q.push('dir=' + st.dir); }
   const rows = await API('/api/parts' + (q.length ? '?' + q.join('&') : ''));
-  $('#cntParts').textContent = rows.length;
+  const total = rows.__total;
+  $('#cntParts').textContent = (total != null && total > rows.length)
+    ? rows.length + ' 条 / 共 ' + total + ' 条（已截断，请用搜索或排序缩小）'
+    : rows.length + ' 条';
+  paintSort('parts');
 
   $('#rowsParts').innerHTML = rows.length ? rows.map(p =>
     '<tr><td class="code">' + esc(p.part_code) + '</td><td>' + esc(p.part_name) + '</td>' +
@@ -324,12 +362,27 @@ async function renderSupplies() {
 async function renderBom(o) {
   const rows = await API('/api/bom');
   $('#cntBom').textContent = rows.length;
-  $('#rowsBom').innerHTML = rows.length ? rows.map(b =>
-    '<tr><td><span class="code">' + esc(b.parent_code) + '</span> ' + esc(b.parent_name) + '</td>' +
-    '<td><span class="code">' + esc(b.comp_code) + '</span> ' + esc(b.comp_name) + '</td>' +
-    '<td class="r">' + num(b.qty) + ' ' + esc(b.unit) + '</td>' +
-    '<td class="act"><a data-act="delBom" data-tab="bom" data-id="' + b.id + '">删除</a></td></tr>'
-  ).join('') : emptyRow(4);
+  if (!rows.length) { $('#rowsBom').innerHTML = emptyRow(4); void o; return; }
+
+  // 接口按 parent_part_id 排序返回，这里把同一父件的多行归成一组，
+  // 父件单元格用 rowspan 合并 —— 一个成品挂几个子件，一眼就看得出来
+  const groups = [];
+  rows.forEach(b => {
+    let g = groups[groups.length - 1];
+    if (!g || g.pid !== b.parent_part_id) { g = { pid: b.parent_part_id, rows: [] }; groups.push(g); }
+    g.rows.push(b);
+  });
+
+  $('#rowsBom').innerHTML = groups.map(g => g.rows.map((b, i) => {
+    const head = i === 0
+      ? '<td class="bomp" rowspan="' + g.rows.length + '"><span class="code">' + esc(b.parent_code) + '</span> ' +
+        esc(b.parent_name) + '<div class="sub">' + g.rows.length + ' 个子件</div></td>'
+      : '';
+    return '<tr class="' + (i === 0 ? 'grp' : '') + '">' + head +
+      '<td><span class="code">' + esc(b.comp_code) + '</span> ' + esc(b.comp_name) + '</td>' +
+      '<td class="r">' + num(b.qty) + ' ' + esc(b.unit) + '</td>' +
+      '<td class="act"><a data-act="delBom" data-tab="bom" data-id="' + b.id + '">删除</a></td></tr>';
+  }).join('')).join('');
   void o;
 }
 
@@ -515,12 +568,67 @@ async function loadPurchase() {
   const partsWithSupply = await API('/api/supplies');
   const uniq = [];
   partsWithSupply.forEach(r => { if (!uniq.find(x => x.part_id === r.part_id)) uniq.push({ id: r.part_id, t: r.part_code + ' ' + r.part_name }); });
-  $('#cmpPart').innerHTML = uniq.length
-    ? uniq.map(x => '<option value="' + x.id + '">' + esc(x.t) + '</option>').join('')
-    : '<option value="">（还没有供应价数据）</option>';
-  if (uniq.length) await loadCompare(uniq[0].id);
-  else $('#cmpList').innerHTML = '<li class="empty">先在「基础数据 → 供应价」里录入价格</li>';
+  CMP_ITEMS = uniq;
+  CMP_CUR = null;
+  $('#cmpKw').value = '';
+  $('#cmpKw').disabled = !uniq.length;
+  $('#cmpKw').placeholder = uniq.length ? '输入编码 / 名称筛选零件' : '（还没有供应价数据）';
+  if (uniq.length) {
+    cmpPick(uniq[0]);                       // 默认还是选第一个，和以前行为一致
+  } else {
+    $('#cmpOpts').hidden = true;
+    $('#cmpList').innerHTML = '<li class="empty">先在「基础数据 → 供应价」里录入价格</li>';
+  }
 }
+
+/* ---- 比价的零件选择器：可输入过滤的下拉，零件几百个也能直接打编码定位 ---- */
+let CMP_ITEMS = [], CMP_CUR = null;
+
+function cmpRenderOpts(kw) {
+  const k = (kw || '').trim().toLowerCase();
+  const hit = CMP_ITEMS.filter(x => !k || x.t.toLowerCase().indexOf(k) !== -1).slice(0, 60);
+  $('#cmpOpts').innerHTML = hit.length
+    ? hit.map(x => '<li data-id="' + x.id + '"' + (x.id === CMP_CUR ? ' class="on"' : '') + '>' + esc(x.t) + '</li>').join('')
+    : '<li class="empty">没有匹配的零件</li>';
+  const more = CMP_ITEMS.filter(x => !k || x.t.toLowerCase().indexOf(k) !== -1).length - hit.length;
+  if (more > 0) $('#cmpOpts').innerHTML += '<li class="empty">还有 ' + more + ' 条，继续输入缩小范围</li>';
+}
+
+function cmpPick(item) {
+  if (!item) return;
+  CMP_CUR = item.id;
+  $('#cmpKw').value = item.t;
+  $('#cmpOpts').hidden = true;
+  loadCompare(item.id);
+}
+
+document.addEventListener('input', e => {
+  if (e.target.id !== 'cmpKw') return;
+  $('#cmpOpts').hidden = false;
+  cmpRenderOpts(e.target.value);
+});
+
+document.addEventListener('focusin', e => {
+  if (e.target.id !== 'cmpKw' || $('#cmpKw').disabled) return;
+  const cur = CMP_ITEMS.find(x => x.id === CMP_CUR);
+  const same = cur && e.target.value === cur.t;
+  $('#cmpOpts').hidden = false;
+  cmpRenderOpts(same ? '' : e.target.value);   // 已选中状态点进来，先展示全部
+});
+
+// mousedown + preventDefault：避免 input 先失焦、列表被收起导致点不中
+document.addEventListener('mousedown', e => {
+  const li = e.target.closest('#cmpOpts li[data-id]');
+  if (!li) return;
+  e.preventDefault();
+  cmpPick(CMP_ITEMS.find(x => String(x.id) === li.dataset.id));
+});
+
+document.addEventListener('click', e => {
+  if (e.target.closest('#cmpCombo')) return;
+  const ul = $('#cmpOpts');
+  if (ul) ul.hidden = true;
+});
 
 async function loadCompare(partId) {
   const d = await API('/api/supplies/compare?part_id=' + partId);

@@ -94,8 +94,10 @@ INSERT INTO sys_user(username, password_hash, real_name, role_id, warehouse_id, 
 ('sup1','pbkdf2_sha256$120000$89fffad93052f25f54bb5052f3a221a6$7a6659283206023b828df83d73b03e156b01959df04cf592fac5307dd06f8381','主管',5,NULL,1);
 
 -- ---------------- BOM / AI 样例 ----------------
+-- 11=固态继电器(成品) 5=继电器12V 6=继电器24V 7=1.5mm²导线 10=2.5mm²导线
+-- 11 挂 2 个子件，用来演示"一个成品由多个零件组成"（父件单元格 rowspan 合并）
 INSERT INTO bom(parent_part_id, component_part_id, qty) VALUES
-(11,5,1.000),(5,7,2.000),(6,7,1.000);
+(11,5,1.000),(11,10,1.500),(5,7,2.000),(6,7,1.000);
 
 INSERT INTO ai_request_log(scene_code, user_id, question, prompt_version, model_name, response, elapsed_ms, token_in, token_out, status) VALUES
 ('slow_moving',4,'哪些零件可能呆滞？','v1','demo-model','[{"part":"C-FAST-BOLT-0004","no_move_days":210}]',1200,320,180,1);

@@ -1035,3 +1035,30 @@ body.panel-on .welcome{
 .confirm-body .confirm-note{margin-top:9px; font-size:11.5px; color:#8a857c; line-height:1.75}
 .btn-danger,.btn.pri.btn-danger{background:#c8402f; border-color:#c8402f; color:#fff}
 .btn-danger:hover,.btn.pri.btn-danger:hover{filter:brightness(1.12); color:#fff}
+
+/* ---------------- 表头点击排序（零件页） ---------------- */
+.t th.srt{cursor:pointer; user-select:none; white-space:nowrap; transition:color .15s}
+.t th.srt:hover{color:#b8b2a8}
+.t th.srt .ar{display:inline-block; width:9px; margin-left:4px; font-size:9px; line-height:1; color:#d08a34; opacity:0; transition:opacity .15s}
+.t th.srt.on{color:#f0c987}
+.t th.srt.on .ar{opacity:1}
+
+/* ---------------- BOM 按父件分组：父件单元格 rowspan 合并 ---------------- */
+.t td.bomp{vertical-align:top; background:rgba(255,255,255,.012)}
+.t td.bomp .sub{margin-top:4px; font-size:10.5px; color:#7a746b; letter-spacing:.02em}
+.t tr.grp td{border-top:1px solid #35302a}
+
+/* ---------------- 比价：可搜索的零件下拉 ---------------- */
+.combo{position:relative}
+.combo .q{width:100%}
+.combo-list{position:absolute; z-index:60; left:0; right:0; top:calc(100% + 4px);
+  margin:0; padding:4px; list-style:none; background:#100f0d; border:1px solid #322d27;
+  border-radius:9px; max-height:264px; overflow-y:auto; box-shadow:0 14px 34px rgba(0,0,0,.62)}
+.combo-list li{padding:7px 9px; border-radius:6px; font-size:12px; color:#c9c3ba;
+  cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.combo-list li:hover{background:#1d1b16; color:#fff}
+.combo-list li.on{background:#2a1f10; color:#f3c98b}
+.combo-list li.empty{cursor:default; color:#5f5a51; text-align:center; font-size:11px}
+.combo-list li.empty:hover{background:transparent; color:#5f5a51}
+.combo-list::-webkit-scrollbar{width:8px}
+.combo-list::-webkit-scrollbar-thumb{background:#332e28; border-radius:4px}

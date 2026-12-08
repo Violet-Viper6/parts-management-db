@@ -270,32 +270,61 @@ def api_dashboard():
 
 
 # ------------------------------------------------------------------ 基础数据
+# 零件列表允许排序的列（白名单：键 -> 真实列名）
+PART_SORTS = {
+    "code":      "p.part_code",
+    "name":      "p.part_name",
+    "cat":       "c.cat_name",
+    "safety":    "p.safety_stock",
+    "unit_price": "p.unit_price",
+    "updated":   "p.updated_at",
+}
+
+
 @app.route("/api/parts")
 @api_login_required
 @require_module("master")
 def api_parts():
     kw = (request.args.get("keyword") or "").strip()
     cat = request.args.get("category_id", type=int)
-    sql = """SELECT p.id, p.part_code, p.part_name, p.category_id, p.spec, p.unit,
-                    p.safety_stock, p.unit_price, p.status, c.cat_name
-             FROM part p JOIN parts_category c ON c.id = p.category_id WHERE 1=1"""
-    args = []
+    base = """SELECT p.id, p.part_code, p.part_name, p.category_id, p.spec, p.unit,
+                     p.safety_stock, p.unit_price, p.status, c.cat_name
+              FROM part p JOIN parts_category c ON c.id = p.category_id WHERE 1=1"""
+    where, args = "", []
     if kw:
-        sql += " AND (p.part_code LIKE %s OR p.part_name LIKE %s)"
+        where += " AND (p.part_code LIKE %s OR p.part_name LIKE %s)"
         args += ["%" + kw + "%", "%" + kw + "%"]
     if cat:
-        sql += " AND p.category_id = %s"
+        where += " AND p.category_id = %s"
         args.append(cat)
-    sql += " ORDER BY p.part_code LIMIT 200"
-    return ok(db.query(sql, args))
+
+    # 表头排序：只接受白名单字段，避免拼串注入；同值时用编码兜底，保证翻页/重复请求顺序稳定
+    sort = (request.args.get("sort") or "").strip()
+    order = " ORDER BY p.part_code"
+    if sort in PART_SORTS:
+        order = " ORDER BY %s %s, p.part_code ASC" % (
+            PART_SORTS[sort], "DESC" if (request.args.get("dir") or "").lower() == "desc" else "ASC")
+
+    total = db.scalar(
+        "SELECT COUNT(*) FROM part p JOIN parts_category c ON c.id = p.category_id WHERE 1=1" + where,
+        args, default=0)
+    rows = db.query(base + where + order + " LIMIT 200", args)
+    # 用响应头把总条数带出去：JSON 主体仍是数组，老调用方不受影响
+    resp = ok(rows)
+    resp.headers["X-Total"] = str(total)
+    return resp
 
 
 @app.route("/api/categories")
 @api_login_required
 def api_categories():
+    # 排序：先按"所属一级类别"的排序号排，二级类别紧跟在自己的父级后面（不再把树拉平）
     return ok(db.query(
-        """SELECT id, cat_code, cat_name, level, parent_id, sort_no FROM parts_category
-           ORDER BY level, sort_no, id"""))
+        """SELECT c.id, c.cat_code, c.cat_name, c.level, c.parent_id, c.sort_no
+           FROM parts_category c
+           LEFT JOIN parts_category pc ON pc.id = c.parent_id
+           ORDER BY COALESCE(pc.sort_no, c.sort_no), COALESCE(pc.id, c.id),
+                    c.level, c.sort_no, c.id"""))
 
 
 @app.route("/api/warehouses")
@@ -581,7 +610,11 @@ def api_options():
         "suppliers": db.query(
             "SELECT id, supplier_code, supplier_name, credit_level FROM supplier WHERE status = 1 ORDER BY supplier_code"),
         "categories": db.query(
-            "SELECT id, cat_code, cat_name, level, parent_id FROM parts_category ORDER BY level, sort_no, id"),
+            """SELECT c.id, c.cat_code, c.cat_name, c.level, c.parent_id
+               FROM parts_category c
+               LEFT JOIN parts_category pc ON pc.id = c.parent_id
+               ORDER BY COALESCE(pc.sort_no, c.sort_no), COALESCE(pc.id, c.id),
+                        c.level, c.sort_no, c.id"""),
     })
 
 
@@ -822,7 +855,9 @@ def api_supplies():
     if part_id:
         sql += " WHERE sp.part_id = %s"
         args.append(part_id)
-    sql += " ORDER BY sp.part_id, sp.supplier_id, sp.effective_date DESC LIMIT 300"
+    # 以前按 sp.part_id（内部自增主键）排，和页面上的编码无关，看起来毫无规律；
+    # 改成按"零件编码 → 供应商编码 → 生效日期倒序"，同一零件的各供应商版本自然挨在一起
+    sql += " ORDER BY p.part_code, s.supplier_code, sp.effective_date DESC LIMIT 300"
     return ok(db.query(sql, args))
 
 

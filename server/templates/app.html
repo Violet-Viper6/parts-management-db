@@ -1,11 +1,11 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>零件管理系统 · 业务台</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="{{ url_for('static', filename='app.css', v='9') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='app.css', v='17') }}">
 </head>
 <body>
 
@@ -165,16 +165,26 @@
           <!-- 零件 -->
           <section class="seg-pane" data-pane="parts">
             <div class="card">
-              <h3>零件主数据 <small>part · 共 <span id="cntParts">—</span> 条</small></h3>
+              <h3>零件主数据 <small>part · <span id="cntParts">—</span></small></h3>
               <div class="toolbar" style="padding:0 10px 8px">
                 <input class="q" id="kwParts" placeholder="按编码 / 名称搜索，回车" style="width:230px">
                 <select class="q" id="catParts" style="width:150px"></select>
+                <span class="tip">点表头可排序（升序 → 降序 → 取消）</span>
                 <span class="sp"></span>
                 <button class="btn pri" id="addParts" data-act="add" data-tab="parts">新增零件</button>
               </div>
               <div class="in">
                 <table class="t">
-                  <thead><tr><th>零件编码</th><th>名称</th><th>规格</th><th>单位</th><th class="r">安全库存</th><th class="r">参考单价</th><th>类别</th><th>状态</th><th>操作</th></tr></thead>
+                  <thead><tr>
+                    <th class="srt" data-sort-tab="parts" data-sort-key="code">零件编码<span class="ar"></span></th>
+                    <th class="srt" data-sort-tab="parts" data-sort-key="name">名称<span class="ar"></span></th>
+                    <th>规格</th>
+                    <th>单位</th>
+                    <th class="r srt" data-sort-tab="parts" data-sort-key="safety">安全库存<span class="ar"></span></th>
+                    <th class="r srt" data-sort-tab="parts" data-sort-key="unit_price">参考单价<span class="ar"></span></th>
+                    <th class="srt" data-sort-tab="parts" data-sort-key="cat">类别<span class="ar"></span></th>
+                    <th>状态</th><th>操作</th>
+                  </tr></thead>
                   <tbody id="rowsParts"></tbody>
                 </table>
               </div>
@@ -299,7 +309,10 @@
         <div class="card">
           <h3>比价 <small>supply · v_supply_latest</small></h3>
           <div style="padding:12px 14px 0">
-            <select class="q" id="cmpPart" style="width:100%"></select>
+            <div class="combo" id="cmpCombo">
+              <input class="q" id="cmpKw" placeholder="输入编码 / 名称筛选零件" autocomplete="off">
+              <ul class="combo-list" id="cmpOpts" hidden></ul>
+            </div>
           </div>
           <ul class="cmp" id="cmpList"></ul>
         </div>
@@ -549,9 +562,9 @@ window.__SESSION__ = {
 </script>
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/SplitText.min.js"></script>
-<script src="{{ url_for('static', filename='panels.js', v='9') }}"></script>
-<script src="{{ url_for('static', filename='app.js', v='9') }}"></script>
-<script src="{{ url_for('static', filename='seg.js', v='9') }}"></script>
+<script src="{{ url_for('static', filename='panels.js', v='17') }}"></script>
+<script src="{{ url_for('static', filename='app.js', v='17') }}"></script>
+<script src="{{ url_for('static', filename='seg.js', v='17') }}"></script>
 </body>
 </html>
 
