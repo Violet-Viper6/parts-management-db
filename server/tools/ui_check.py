@@ -18,10 +18,12 @@ def chk(name, cond, detail=""):
 
 def main():
     errs = []
+    dialogs = []          # 记录浏览器原生对话框；我们的确认走自研弹窗，这里应为空
     with sync_playwright() as p:
         b = p.chromium.launch(channel="msedge", headless=True)
         pg = b.new_page(viewport={"width": 1600, "height": 1000})
         pg.on("pageerror", lambda e: errs.append(str(e)))
+        pg.on("dialog", lambda d: (dialogs.append(d.message), d.dismiss()))
 
         print("\n[1] 登录页与登录流程")
         pg.goto(BASE + "/login?noanim=1", wait_until="networkidle")
@@ -83,6 +85,21 @@ def main():
         thumb = pg.eval_on_selector("#masterSeg .seg-thumb", "e=>getComputedStyle(e).transform")
         chk("选中档可见 / 其他档隐藏", float(op) > 0.99 and float(opOther) < 0.01, (op, opOther))
         chk("滑块已位移", "matrix(1, 0, 0, 1," in thumb and not thumb.endswith(", 0, 0)"), thumb)
+
+        print("\n[4b] 排序字段与自研确认弹窗")
+        pg.click("#masterTabs label[data-tab=categories]"); pg.wait_for_timeout(550)
+        cat_text = pg.inner_text("#rowsCat")
+        chk("类别表不再出现 undefined", "undefined" not in cat_text, cat_text[:80])
+        chk("排序列是数字", bool(pg.locator("#rowsCat td.r").first.inner_text().strip().isdigit()),
+            pg.locator("#rowsCat td.r").first.inner_text())
+        rows_before = pg.locator("#rowsCat tr").count()
+        pg.click("#rowsCat a[data-act=del]"); pg.wait_for_timeout(450)
+        chk("删除确认是自研弹窗（非浏览器原生）",
+            pg.is_visible("#modalScrim") and pg.inner_text("#modalOk") == "删除")
+        pg.click("#modalCancel"); pg.wait_for_timeout(350)
+        chk("取消后类别数量不变", pg.locator("#rowsCat tr").count() == rows_before,
+            (rows_before, pg.locator("#rowsCat tr").count()))
+        chk("全程没有触发浏览器原生对话框", len(dialogs) == 0, dialogs)
 
         print("\n[5] 新增弹窗")
         pg.click("#masterTabs label[data-tab=parts]"); pg.wait_for_timeout(400)

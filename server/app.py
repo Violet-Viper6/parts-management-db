@@ -294,7 +294,7 @@ def api_parts():
 @api_login_required
 def api_categories():
     return ok(db.query(
-        """SELECT id, cat_code, cat_name, level, parent_id FROM parts_category
+        """SELECT id, cat_code, cat_name, level, parent_id, sort_no FROM parts_category
            ORDER BY level, sort_no, id"""))
 
 

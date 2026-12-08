@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """阶段 4 界面操作链路自检：真的用鼠标走一遍「建单 → 审核发料」。
 
 和 smoke_test.py 的区别：那个测接口，这个测页面表单是否真的能提交并回写数据库。
@@ -56,6 +56,8 @@ def main():
         pg.wait_for_timeout(800)
         chk("明细区出现「审核通过 · 发料」", pg.locator("#reqApprove").count() == 1)
         pg.click("#reqApprove")
+        pg.wait_for_timeout(500)
+        pg.click("#modalOk")            # 自研确认弹窗（不再是浏览器原生 confirm）
         pg.wait_for_timeout(1800)
         pg.goto(BASE + "/?demo=panel:requisition&noanim=1", wait_until="networkidle")
         pg.wait_for_timeout(900)

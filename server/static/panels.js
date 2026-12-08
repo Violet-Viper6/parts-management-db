@@ -46,20 +46,41 @@ function toast(msg) {
 }
 
 /* ---------------- 弹窗 ---------------- */
-let modalCtx = null;
-function openModal(title, bodyHtml, onOk, okText) {
+let modalCtx = null;   // { onOk, onCancel }
+function openModal(title, bodyHtml, onOk, okText, onCancel) {
   $('#modalTitle').textContent = title;
   $('#modalBody').innerHTML = bodyHtml;
   $('#modalOk').textContent = okText || '确定';
   $('#modalOk').disabled = false;
+  $('#modalOk').classList.remove('btn-danger');
   $('#modalScrim').classList.add('on');
   requestAnimationFrame(() => $('#modalScrim').classList.add('show'));
-  modalCtx = { onOk };
+  modalCtx = { onOk, onCancel };
 }
-function closeModal() {
+function closeModal(reason) {
+  const ctx = modalCtx;
   $('#modalScrim').classList.remove('show');
   setTimeout(() => $('#modalScrim').classList.remove('on'), 180);
   modalCtx = null;
+  if (reason !== 'ok' && ctx && ctx.onCancel) ctx.onCancel();
+}
+
+/* 自研确认弹窗：替代浏览器原生 confirm()
+   返回 Promise<boolean>；取消 / 点遮罩 / 点 × 都返回 false */
+function askConfirm(opts) {
+  return new Promise(resolve => {
+    const body =
+      '<div class="confirm-body"><p>' + esc(opts.text || '') + '</p>' +
+      (opts.note ? '<p class="confirm-note">' + esc(opts.note) + '</p>' : '') + '</div>';
+    openModal(opts.title || '确认操作', body,
+      async () => { resolve(true); },
+      opts.okText || '确认',
+      () => { resolve(false); });
+    if (opts.danger) {
+      $('#modalOk').classList.add('btn-danger');
+      setTimeout(() => { const c = $('#modalCancel'); if (c) c.focus(); }, 30);
+    }
+  });
 }
 function formVals(root) {
   const o = {};
@@ -341,19 +362,19 @@ document.addEventListener('click', async e => {
     }
 
     if (act === 'del') {
-      if (!confirm('确认删除该类别？')) return;
+      if (!await askConfirm({ title: '删除类别', text: '确认删除该类别？', note: '删除后不可恢复；若类别下还有零件或子类别，系统会拒绝。', okText: '删除', danger: true })) return;
       await API('/api/categories/' + a.dataset.id, { method: 'DELETE' });
       toast('类别已删除');
       return loadMaster();
     }
     if (act === 'delSupply') {
-      if (!confirm('确认删除这个价格版本？')) return;
+      if (!await askConfirm({ title: '删除价格版本', text: '确认删除这个价格版本？', note: '只删这一条历史价，其它版本不受影响。', okText: '删除', danger: true })) return;
       await API('/api/supplies/' + a.dataset.supplier + '/' + a.dataset.part + '/' + a.dataset.eff, { method: 'DELETE' });
       toast('价格版本已删除');
       return loadMaster();
     }
     if (act === 'delBom') {
-      if (!confirm('确认删除这行 BOM？')) return;
+      if (!await askConfirm({ title: '删除 BOM 行', text: '确认删除这行 BOM？', note: '只删这一条组成关系，父件和子件零件本身不会删除。', okText: '删除', danger: true })) return;
       await API('/api/bom/' + a.dataset.id, { method: 'DELETE' });
       toast('BOM 已删除');
       return loadMaster();
@@ -580,12 +601,12 @@ async function loadReqDetail(rid) {
 
   const ap = $('#reqApprove'), rj = $('#reqReject');
   if (ap) ap.onclick = async () => {
-    if (!confirm('确认审核通过并发料？库存会立即扣减。')) return;
+    if (!await askConfirm({ title: '审核发料', text: '确认审核通过并发料？', note: '库存会立即扣减，并写入一条「领用出库」流水；发料后单据不可再改。', okText: '确认发料', danger: true })) return;
     try { await API('/api/requisitions/' + rid + '/approve', { method: 'POST' }); toast('已发料，库存已扣减'); await loadRequisition(); }
     catch (err) { toast(err.message); }
   };
   if (rj) rj.onclick = async () => {
-    if (!confirm('确认驳回这张领用单？')) return;
+    if (!await askConfirm({ title: '驳回领用单', text: '确认驳回这张领用单？', note: '单据会变为「已冲销」，库存不发生变化。', okText: '驳回', danger: true })) return;
     try { await API('/api/requisitions/' + rid + '/reject', { method: 'POST' }); toast('已驳回'); await loadRequisition(); }
     catch (err) { toast(err.message); }
   };
@@ -739,7 +760,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!modalCtx) return;
     const btn = $('#modalOk'); btn.disabled = true;
     $('#modalErr').textContent = '';
-    try { await modalCtx.onOk(); closeModal(); }
+    try { await modalCtx.onOk(); closeModal('ok'); }
     catch (e) { $('#modalErr').textContent = e.message || '保存失败'; }
     finally { btn.disabled = false; }
   };
@@ -853,7 +874,7 @@ async function doReceive() {
     return { part_id: tr.dataset.part, qty: q.value, wh: (tr.querySelector('.rcv-wh') || {}).value };
   }).filter(x => x && Number(x.qty) > 0);
   if (!plans.length) return toast('没有可入库的数量');
-  if (!confirm('确认按实收数量入库？将写库存与流水。')) return;
+  if (!await askConfirm({ title: '确认入库', text: '按实收数量入库？', note: '会在同一事务内更新库存，并写入一条「入库」流水。', okText: '确认入库' })) return;
   let okCount = 0, errs = [];
   for (const p of plans) {
     try {
@@ -869,7 +890,7 @@ async function doReceive() {
 async function cancelPurchase() {
   const oid = $('#rcvOrder').value;
   if (!oid) return toast('先选择一张采购单');
-  if (!confirm('确认取消这张采购单？')) return;
+  if (!await askConfirm({ title: '取消采购单', text: '确认取消这张采购单？', note: '只有「草稿 / 已下单」且尚未到货的单据可以取消。', okText: '取消该单', danger: true })) return;
   try { await API('/api/purchases/' + oid + '/cancel', { method: 'POST' }); toast('已取消'); await loadPanel('purchase'); }
   catch (e) { toast(e.message); }
 }

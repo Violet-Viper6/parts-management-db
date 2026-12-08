@@ -1029,3 +1029,9 @@ body.panel-on .welcome{
   opacity:0 !important; visibility:hidden; pointer-events:none;
   transition:opacity .18s linear;
 }
+
+/* 自研确认弹窗（替代浏览器原生 confirm） */
+.confirm-body p{margin:0; font-size:13px; color:#d8d3cb; line-height:1.85; letter-spacing:.02em}
+.confirm-body .confirm-note{margin-top:9px; font-size:11.5px; color:#8a857c; line-height:1.75}
+.btn-danger,.btn.pri.btn-danger{background:#c8402f; border-color:#c8402f; color:#fff}
+.btn-danger:hover,.btn.pri.btn-danger:hover{filter:brightness(1.12); color:#fff}
