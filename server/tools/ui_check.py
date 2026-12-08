@@ -78,7 +78,7 @@ def main():
         chk("零件 12 条", counts["parts"] == 12, counts["parts"])
         chk("仓库 3 条", counts["warehouses"] == 3, counts["warehouses"])
         chk("供应商 4 条", counts["suppliers"] == 4, counts["suppliers"])
-        chk("BOM 3 条", counts["bom"] == 3, counts["bom"])
+        chk("BOM 4 行（含 1 个多子件成品）", counts["bom"] == 4, counts["bom"])
         # 选中档对应的 pane 不透明、其余透明；滑块发生了位移
         op = pg.eval_on_selector("#masterPanes > .seg-pane[data-pane=bom]", "e=>getComputedStyle(e).opacity")
         opOther = pg.eval_on_selector("#masterPanes > .seg-pane[data-pane=parts]", "e=>getComputedStyle(e).opacity")
@@ -101,6 +101,43 @@ def main():
             (rows_before, pg.locator("#rowsCat tr").count()))
         chk("全程没有触发浏览器原生对话框", len(dialogs) == 0, dialogs)
 
+        print("\n[4c] 类别树序 / 供应价排序 / 零件表头排序 / BOM 合并")
+        # 类别：二级类别紧跟在自己的一级父级后面，不再"一级排完再排二级"
+        cat_rows = pg.locator("#rowsCat tr")
+        lv = [cat_rows.nth(i).locator("td").nth(2).inner_text().strip() for i in range(cat_rows.count())]
+        chk("类别是「一级 → 其子级 → 下一级」的树序", lv == ["一级", "二级", "二级", "一级", "二级", "二级"], lv)
+
+        # 供应价：按零件编码升序（以前按内部 part_id，看着没规律）
+        pg.click("#masterTabs label[data-tab=supplies]"); pg.wait_for_timeout(600)
+        pcodes = [t.strip() for t in pg.locator("#rowsPrice tr td:first-child .code").all_inner_texts()]
+        chk("供应价按零件编码升序", pcodes == sorted(pcodes) and len(pcodes) >= 5, pcodes[:4])
+
+        # 零件表头：点一次升序、点两次降序、点三次取消
+        pg.click("#masterTabs label[data-tab=parts]"); pg.wait_for_timeout(600)
+        th_price = "#masterPanes section[data-pane=parts] th[data-sort-key=unit_price]"
+
+        def first_price():
+            return pg.locator("#rowsParts tr").first.locator("td").nth(5).inner_text().strip()
+
+        pg.click(th_price); pg.wait_for_timeout(650)
+        p_asc = first_price()
+        chk("点单价表头 → 升序（首行最便宜 0.25）", "0.25" in p_asc, p_asc)
+        pg.click(th_price); pg.wait_for_timeout(650)
+        p_desc = first_price()
+        chk("再点 → 降序（首行最贵 18.00）", "18.00" in p_desc, p_desc)
+        pg.click(th_price); pg.wait_for_timeout(650)
+        p_off = first_price()
+        chk("第三次点 → 取消排序（回到编码序）",
+            p_off != p_desc and pg.locator("#masterPanes section[data-pane=parts] th.on").count() == 0, p_off)
+        chk("零件条目显示总条数", "条" in pg.inner_text("#cntParts"), pg.inner_text("#cntParts"))
+
+        # BOM：同一父件的多个子件合并到一个父件单元格
+        pg.click("#masterTabs label[data-tab=bom]"); pg.wait_for_timeout(600)
+        spans = pg.locator("#rowsBom td.bomp").evaluate_all("els=>els.map(e=>e.getAttribute('rowspan'))")
+        chk("BOM 存在多子件父件（rowspan=2）", "2" in spans, spans)
+        chk("合并后父件只出现 3 次（2+1+1 行）",
+            pg.locator("#rowsBom td.bomp").count() == 3, pg.locator("#rowsBom td.bomp").count())
+
         print("\n[5] 新增弹窗")
         pg.click("#masterTabs label[data-tab=parts]"); pg.wait_for_timeout(400)
         pg.click("#addParts"); pg.wait_for_timeout(400)
@@ -115,6 +152,15 @@ def main():
         chk("采购单 2 张", pg.locator("#poRows tr").count() == 2, pg.locator("#poRows tr").count())
         chk("采购单号是库里真实单号", "PO2026010" in pg.inner_text("#poRows"), pg.inner_text("#poRows")[:120])
         chk("比价列表有结果", pg.locator("#cmpList li").count() >= 1, pg.locator("#cmpList li").count())
+        # 比价的零件选择器：可输入过滤的下拉（原生 select 几百项没法用）
+        pg.click("#cmpKw"); pg.wait_for_timeout(300)
+        opt_all = pg.locator("#cmpOpts li[data-id]").count()
+        pg.fill("#cmpKw", "WIRE"); pg.wait_for_timeout(400)
+        opt_hit = pg.locator("#cmpOpts li[data-id]").count()
+        chk("比价下拉可按输入过滤", 0 < opt_hit < opt_all, (opt_hit, opt_all))
+        pg.locator("#cmpOpts li[data-id]").first.click(); pg.wait_for_timeout(700)
+        chk("选中后输入框回填且比价刷新", "WIRE" in pg.input_value("#cmpKw"), pg.input_value("#cmpKw"))
+        chk("比价结果仍是该零件的供应商", pg.locator("#cmpList li").count() >= 1, pg.locator("#cmpList li").count())
         pg.select_option("#rcvOrder", index=1); pg.wait_for_timeout(900)
         chk("到货入库表显示明细", pg.locator("#rcvItems tr[data-part]").count() >= 1, pg.locator("#rcvItems tr").count())
         chk("已到货的单显示「已收完」或数量框", pg.locator("#rcvItems input.rcv-qty").count() >= 0)

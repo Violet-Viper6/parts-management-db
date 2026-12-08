@@ -44,7 +44,7 @@ def main():
         pg.goto(BASE + "/?demo=panel:master&noanim=1", wait_until="networkidle")
         pg.wait_for_timeout(600)
         try:
-            pg.click("#masterTabs .tab[data-tab=supplies]")
+            pg.click("#masterTabs label[data-tab=supplies]")
             pg.wait_for_timeout(900)
             pg.screenshot(path=os.path.join(OUT, "07-master-supplies.png"))
             print("shot master/supplies")
@@ -74,6 +74,29 @@ def main():
         pg.wait_for_timeout(900)
         pg.screenshot(path=os.path.join(OUT, "10-nav-open.png"))
         print("shot nav open")
+
+        # 额外：零件表头排序（点两次「参考单价」→ 降序）
+        pg.goto(BASE + "/?demo=panel:master&noanim=1", wait_until="networkidle")
+        pg.wait_for_timeout(700)
+        pg.click("#masterTabs label[data-tab=parts]"); pg.wait_for_timeout(600)
+        th = "#masterPanes section[data-pane=parts] th[data-sort-key=unit_price]"
+        pg.click(th); pg.wait_for_timeout(450)
+        pg.click(th); pg.wait_for_timeout(800)
+        pg.screenshot(path=os.path.join(OUT, "16-master-parts-sort.png"))
+        print("shot master/parts-sort")
+
+        # 额外：BOM 按父件合并（一个成品多个子件）
+        pg.click("#masterTabs label[data-tab=bom]"); pg.wait_for_timeout(800)
+        pg.screenshot(path=os.path.join(OUT, "17-bom-grouped.png"))
+        print("shot master/bom-grouped")
+
+        # 额外：比价可搜索下拉（输入 WIRE 过滤）
+        pg.goto(BASE + "/?demo=panel:purchase&noanim=1", wait_until="networkidle")
+        pg.wait_for_timeout(900)
+        pg.click("#cmpKw"); pg.wait_for_timeout(300)
+        pg.fill("#cmpKw", "WIRE"); pg.wait_for_timeout(550)
+        pg.screenshot(path=os.path.join(OUT, "18-compare-combo.png"))
+        print("shot purchase/compare-combo")
 
         b.close()
 
