@@ -1,74 +1,188 @@
-# 前端接口契约（ui-plan.md）
+# 前端接口契约（ui-plan.md）v2.0
 
-> 阶段 3 产物 ｜ 前端只做「薄壳」，本文件把 **页面清单 + 接口契约** 定死，阶段 4 照此实现，避免返工。
-> 前端形态：Jinja2 薄壳（少量 `{{}}`/`{% %}`）+ 原生 H5/CSS/JS，通过 `fetch()` 调下列接口。
-> 通用约定：返回 `{ "code": 0, "msg": "ok", "data": ... }`；列表接口支持 `page`、`size`；登录后带会话。
+> **v2.0 重写说明（2026-12-10）**：本版**以现有实现为准**，从这一版起作为后续开发的契约。
+> 写它的原因：v1.0（阶段 3）是按"每个功能一个页面"设想的，里面有三条和实现不一致——18 个独立页面路由、列表接口支持 `page/size`、供应价列表含 `is_latest`。
+> 用户决定：**不必再维持 v1 那套设计**，按现在的代码重写契约，历史上那版作废。
+> 前端形态：Jinja2 薄壳 + 原生 H5/CSS/JS，**单页 + 面板**，不是"一个功能一个网址"。
 
-## 一、页面清单与接口
+---
 
-| # | 页面 | 页面路由 | 接口 | 方法 | 入参（关键） | 出参（关键） | 依赖表/视图 |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 登录 | `/login` | `/api/login` | POST | username, password | user{id,name,role} | sys_user, sys_role |
-| 2 | 首页/仪表盘 | `/` | `/api/dashboard/summary` | GET | — | 库存总值、低于安全库存数、待审核领用数 | v_stock_value, v_part_stock, requisition |
-| 3 | 仓库管理 | `/warehouses` | `/api/warehouses` | GET/POST/PUT/DELETE | wh_code, wh_name, address | 列表 | warehouse |
-| 4 | 类别管理 | `/categories` | `/api/categories` | GET/POST/PUT/DELETE | cat_code, cat_name, level, parent_id | 列表 | parts_category |
-| 5 | 零件管理 | `/parts` | `/api/parts` | GET/POST/PUT/DELETE | part_code, part_name, category_id, unit, safety_stock, unit_price | 列表(可按类别筛选) | part |
-| 6 | 供应商管理 | `/suppliers` | `/api/suppliers` | GET/POST/PUT/DELETE | supplier_code, supplier_name, credit_level | 列表 | supplier |
-| 7 | 供应关系/比价 | `/supplies` | `/api/supplies`；`/api/supplies/compare?part_id=` | GET/POST | supplier_id, part_id, effective_date, supply_price, lead_time_days | 列表/比价结果 | supply, v_supply_latest |
-| 8 | 采购下单 | `/purchases` | `/api/purchases` | GET/POST | supplier_id, items[{part_id,quantity,unit_price}] | 采购单+明细 | purchase_order, purchase_item |
-| 9 | 到货入库 | `/purchases/{id}/receive` | `/api/purchases/{id}/receive` | POST | part_id, warehouse_id, qty | ok | 调用 `sp_receive_purchase` |
-| 10 | 领用申请 | `/requisitions` | `/api/requisitions` | GET/POST | warehouse_id, work_order_no, equipment_no, items[{part_id,quantity}] | 领用单+明细 | requisition, req_item |
-| 11 | 审核发料 | `/requisitions/{id}/approve` | `/api/requisitions/{id}/approve` | POST | reviewer_id | ok | 调用 `sp_issue_requisition` |
-| 12 | 库存查询 | `/stock` | `/api/stock` | GET | warehouse_id, part_id, keyword | 库存列表(多仓分布) | v_part_stock |
-| 13 | 库存盘点 | `/stock/check` | `/api/stock/check` | POST | warehouse_id, part_id, new_qty, operator_id | ok | 调用 `sp_adjust_stock` |
-| 14 | 库存预警 | `/stock/alerts` | `/api/stock/alerts` | GET | — | 低于安全库存列表 | v_part_stock(below_safety=1) |
-| 15 | 消耗报表 | `/reports/consumption` | `/api/reports/consumption` | GET | ym, category_id | 月×零件消耗量/金额 | v_consumption_monthly |
-| 16 | 资金报表 | `/reports/stock-value` | `/api/reports/stock-value` | GET | — | 按类别库存金额 | v_stock_value |
-| 17 | （选做）AI 查询 | `/ai` | `/api/ai/query` | POST | question | sql, rows, explain | ai_request_log, v_ai_stock_overview |
-| 18 | （选做）AI 建议 | `/ai/suggestions` | `/api/ai/suggestions`；`/{id}/review` | GET/POST | suggest_type, content, review_status | 建议列表/审核 | ai_suggestion |
+## 一、页面形态（按实现写）
 
-## 二、页面与报告 5.6 的对应
+### 1.1 真实路由只有三个
 
-- 报告 **5.6 系统界面设计** 只放**截图**（登录、库存查询、领用发料、报表各一张即可），不展开前端技术说明。
-- 每个页面只做「能演示流程」所需的最少元素：列表 + 表单 + 操作按钮。
+| 路由 | 方法 | 作用 |
+| --- | --- | --- |
+| `/login` | GET | 登录页（未登录时访问任何页面都会被弹到这里） |
+| `/` | GET | 业务台：登录后所有功能都在这一页里，靠面板切换 |
+| `/logout` | GET | 清会话，跳回登录页 |
 
-## 三、与数据库对象的对应（前端不直接写 SQL）
+除此之外**没有** `/warehouses`、`/parts`、`/purchases` 这样的独立路由。v1.0 列的 18 个页面路由全部作废。
 
-- 读：一律查**视图**（v_part_stock / v_stock_value / v_consumption_monthly / v_supply_latest / v_ai_stock_overview）。
-- 写库存/流水：一律调**存储过程**（sp_receive_purchase / sp_issue_requisition / sp_adjust_stock），前端不直接改 `part_stock`、`stock_log`。
-- 主数据/单据：走各自的增删改接口（应用账号有权限）。
+### 1.2 业务台内部：6 个业务面板 + AI 预留面板 + 退出
 
-## 四、权限对应
-
-- 普通页面用 `app_user`（无 part_stock/stock_log 直改权，只能 EXECUTE 存储过程）。
-- AI 查询页用 `ai_readonly`（只能查 `v_ai_stock_overview`）。
-
-## 五、v1.1 补充：阶段 4 落地时新增的接口
-
-> 一~四节未写、但页面实际需要的功能，按「不超出模板范围」补齐。新增接口一律沿用
-> `{code,msg,data}` 返回体与 401/403 语义。
-
-| 接口 | 方法 | 作用 | 写权限 |
+| 面板 key | 面板名 | 负责的模块 | 取数接口 |
 | --- | --- | --- | --- |
-| `/api/options` | GET | 表单下拉：启用零件 / 仓库 / 供应商 / 类别（登录即可，供领料人建单） | 登录 |
-| `/api/warehouses/<id>` | PUT / DELETE | 仓库改、删（被引用时拒绝删除，建议改「停用」） | master.write |
-| `/api/categories/<id>` | PUT / DELETE | 类别改、删（有子类或零件时拒绝） | master.write |
-| `/api/parts/<id>` | PUT / DELETE | 零件改、删（有库存/单据引用时拒绝删除） | master.write |
-| `/api/suppliers/<id>` | PUT / DELETE | 供应商改、删（有供应价/采购单时拒绝） | master.write |
-| `/api/supplies` | GET / POST | 供应价列表（含 `is_latest`）/ 新增一个价格版本 | master.write |
-| `/api/supplies/<sid>/<pid>/<eff>` | DELETE | 删除某个价格版本 | master.write |
-| `/api/bom` | GET / POST | BOM 列表 / 新增（**应用层做循环检测**，成环即拒） | master.write |
-| `/api/bom/<id>` | DELETE | 删除 BOM 行 | master.write |
-| `/api/purchases` | POST | 创建采购单（主表+明细一个事务，单号 `PO+YYYYMMDD+3位`） | purchase.create |
-| `/api/purchases/<id>/cancel` | POST | 取消采购单（仅「草稿/已下单」且未到货） | purchase.create |
-| `/api/requisitions` | POST | 创建领用单（单价取零件参考价快照，状态「待审核」） | requisition.create |
-| `/api/requisitions/<id>/reject` | POST | 驳回（状态置「已冲销」，不动库存） | requisition.approve |
-| `/api/ai/overview` | GET | **AI 助手（选做）预留**：只读视图样例 + 调用日志 + 建议列表；`AI_ENABLED=1` 才算"已启用" | 登录 |
+| `dashboard` | 总览 | dashboard | `/api/dashboard/summary` |
+| `master` | 基础数据 | master | `/api/parts`、`/api/categories`、`/api/warehouses`、`/api/suppliers`、`/api/supplies`、`/api/bom`、`/api/options` |
+| `purchase` | 采购 | purchase | `/api/purchases`、`/api/purchases/<id>`、`/api/supplies/compare` |
+| `requisition` | 领用 | requisition | `/api/requisitions`、`/api/requisitions/<id>` |
+| `stock` | 库存 | stock | `/api/stock`、`/api/stock/alerts` |
+| `report` | 报表 | report | `/api/reports/stock-value`、`/api/reports/consumption` |
+| `ai` | AI 助手 | 无（**不在本项目排期**） | `/api/ai/overview`（占位，永远显示"未启用"） |
 
-**约束说明**
+基础数据面板内部还有 6 个页签（零件 / 仓库 / 类别 / 供应商 / 供应价 / BOM），页签切换由纯 CSS 完成，不重新请求页面。
 
-- 导航入口由 6 个业务模块 + 「AI 助手」（选做预留）+ 「退出登录」（动作，无面板）组成；后两者**不参与**角色模块权限判定。
-- 库存与流水的写入仍只经 `sp_receive_purchase` / `sp_issue_requisition` / `sp_adjust_stock`，本批没有新增任何直写 `part_stock`、`stock_log` 的接口。
-- 主数据与单据的写入走表级 DML（`app_user` 已被 GRANT 的 14 张表），不越过 `06_grant.sql` 的授权范围。
-- 删除一律「先查引用、再删」；被引用的主数据只能停用，避免破坏历史单据。
+### 1.3 调试用 URL 参数（方便演示与截图）
 
+| 参数 | 作用 |
+| --- | --- |
+| `?demo=panel:<key>` | 登录后直接打开某个面板，例如 `?demo=panel:purchase` |
+| `?demo=nav` | 自动展开右上角 MENU |
+| `?noanim=1` | 关掉进场动画，截图用 |
+| `?motion=1` | 强制走完整 GSAP 动画（默认会尊重系统"减少动态效果"设置） |
+
+---
+
+## 二、通用约定
+
+1. **返回体统一**：`{ "code": 0, "msg": "ok", "data": ... }`。`code` 为 0 表示成功，非 0 时 `msg` 是给人看的中文错误原因，前端直接展示。
+2. **状态码**：`401` 未登录（前端跳 `/login`）；`403` 已登录但没有该权限；`400` 参数或业务校验失败（同时 `code` 非 0）。
+3. **列表接口不分页**：v1.0 写的 `page`、`size` **不存在**，调用时传了也会被忽略。所有列表一次取固定上限（零件 200 条、供应价 300 条、库存 300 条、采购单 8 张、领用单 10 张）。
+4. **总数走响应头**：带上限的列表接口会在响应头里放 `X-Total`（真实总条数）。当 `X-Total` 大于返回条数时，界面必须显示"已截断"，不能假装数据只有这么多。
+5. **返回形状两种，按接口定**：
+   - 数组：`/api/parts`、`/api/categories`、`/api/warehouses`、`/api/suppliers`、`/api/supplies`、`/api/bom`、`/api/stock/alerts`
+   - 对象：`/api/purchases` 返回 `{orders:[...]}`；`/api/requisitions`、`/api/stock` 返回 `{rows:[...]}`；两个报表接口返回 `{rows, total, max, ...}`
+6. **不支持跨域**：前端与接口同源（同一个 Flask 进程），请求带 `credentials: same-origin`。
+
+---
+
+## 三、接口总表
+
+> 权限列的含义：`登录` = 只要登录就能调；`模块:xxx` = 该角色必须能看到这个模块（`require_module`）；`写权限:xxx` = 必须具备这个写权限（`require_perm`）。
+
+### 3.1 会话与公共
+
+| 方法与路径 | 权限 | 关键入参 | 出参 | 依赖 |
+| --- | --- | --- | --- | --- |
+| `POST /api/login` | 无 | `username`、`password` | `user{id,real_name,role_code,role_name,username,warehouse_id,wh_name}` | `sys_user`、`sys_role` |
+| `GET /api/me` | 登录 | — | 当前用户 + `perms`（可见模块）+ `wperms`（写权限）+ `scope` | 同上 |
+| `GET /api/health` | 无 | — | `{mysql, parts}`（库版本、零件数），用于探活 | 无 |
+| `GET /api/options` | 登录 | — | 启用中的零件 / 仓库 / 供应商 / 类别，供表单下拉 | `part`、`warehouse`、`supplier`、`parts_category` |
+
+> `/api/options` 故意只要登录权限：生产领料人也要建领用单，必须能拿到零件和仓库下拉。
+
+### 3.2 总览
+
+| 方法与路径 | 权限 | 关键入参 | 出参 | 依赖 |
+| --- | --- | --- | --- | --- |
+| `GET /api/dashboard/summary` | 模块:dashboard | `ym`（可选，默认本月） | 库存总值、低于安全库存条数、待审核领用数、本月消耗额、最近流水、Top 消耗、月度消耗 | `v_part_stock`、`v_stock_value`、`v_consumption_monthly`、`stock_log`、`requisition` |
+
+### 3.3 基础数据（master）
+
+| 方法与路径 | 权限 | 关键入参 | 说明 |
+| --- | --- | --- | --- |
+| `GET /api/parts` | 模块:master | `keyword`（编码/名称模糊）、`category_id`、`sort`、`dir` | 数组；`sort` 只接受白名单 `code / name / cat / safety / unit_price / updated`；默认按编码升序；上限 200，带 `X-Total` |
+| `POST /api/parts` | 写权限:master.write | 编码、名称、类别、单位、安全库存、参考单价、状态 | 编码重复被唯一索引拒绝 |
+| `PUT /api/parts/<id>` | 写权限:master.write | 同上 | 已领用过的编码修改会被外键/规则拦住 |
+| `DELETE /api/parts/<id>` | 写权限:master.write | — | 被库存或单据引用时拒绝，应改"停用" |
+| `GET /api/categories` | 登录 | — | 数组；两级树，二级紧跟其父级返回 |
+| `POST /api/categories` | 写权限:master.write | `level`、`parent_id`、编码、名称、`sort_no` | 一级不能有父、二级必须有父 |
+| `PUT/DELETE /api/categories/<id>` | 写权限:master.write | — | 有子类或有零件时拒绝删除 |
+| `GET /api/warehouses` | 登录 | — | 数组 |
+| `POST /api/warehouses` | 写权限:master.write | 编码、名称、地址、状态 | — |
+| `PUT/DELETE /api/warehouses/<id>` | 写权限:master.write | — | 被库存/单据引用时拒绝删除 |
+| `GET /api/suppliers` | 模块:master | — | 数组（含联系人、电话、信用等级） |
+| `POST /api/suppliers` | 写权限:master.write | 编码、名称、联系人、信用等级(1–5) | — |
+| `PUT/DELETE /api/suppliers/<id>` | 写权限:master.write | — | 有供应价/采购单时拒绝删除 |
+| `GET /api/supplies` | 模块:master | `keyword`（零件编码/名称/供应商）、`part_id`、`sort`、`dir` | 数组；`sort` 白名单 `code / supplier / price / date / lead / moq`；默认"零件编码 → 供应商 → 价格记录日期倒序"；上限 300，带 `X-Total` |
+| `POST /api/supplies` | 写权限:master.write | `supplier_id`、`part_id`、`effective_date`、`supply_price`、`lead_time_days`、`min_order_qty` | 同一供应商×零件×日期只能有一条（主键约束） |
+| `DELETE /api/supplies/<sid>/<pid>/<eff>` | 写权限:master.write | — | 按"供应商 + 零件 + 价格记录日期"三个键删一条 |
+| `GET /api/bom` | 模块:master | — | 数组；按父件分组返回，界面用 `rowspan` 合并父件单元格 |
+| `POST /api/bom` | 写权限:master.write | `parent_part_id`、`component_part_id`、`qty` | 应用层做多级成环检测；父件=子件被 CHECK 拒绝 |
+| `DELETE /api/bom/<bid>` | 写权限:master.write | — | — |
+
+> **供应价口径（重要）**：`supply.effective_date` 在本系统里表示**"这条价格是哪天记录的"**，页面列名是「价格记录日期」。
+> 系统**不判断**"最新价 / 当前生效价"——同一零件会有多家供应商、多条记录，取哪条由人判断。比价接口只负责把各家的报价列出来。
+
+### 3.4 采购
+
+| 方法与路径 | 权限 | 关键入参 | 说明 |
+| --- | --- | --- | --- |
+| `GET /api/purchases` | 模块:purchase | — | `{orders:[...]}`，按下单日期倒序取前 8 张 |
+| `GET /api/purchases/<id>` | 模块:purchase | — | `{head, items}`，明细含订购量/已收量 |
+| `POST /api/purchases` | 写权限:purchase.create | `supplier_id`、`items[{part_id,quantity,unit_price}]`、`expected_date`、`remark` | 主表+明细一个事务；单号 `PO+YYYYMMDD+3位`；同一零件在一张单里只能出现一次 |
+| `POST /api/purchases/<id>/receive` | 写权限:purchase.receive | `part_id`、`warehouse_id`、`qty` | **调 `sp_receive_purchase`**：行锁 → 加库存 → 写「入库」流水 → 回写已收量 → 改单据状态 |
+| `POST /api/purchases/<id>/cancel` | 写权限:purchase.create | — | 只有「草稿 / 已下单」且未到货过才能取消 |
+| `GET /api/supplies/compare?part_id=` | 模块:purchase | `part_id`（不传则取供应关系最多的零件） | `{part, rows}`，按价格升序，第一行标"最优" |
+
+> **契约边界**：采购单的单价目前由建单页面提供，**系统不会从供应价自动带入**（见第五节"未实现"）。
+
+### 3.5 领用
+
+| 方法与路径 | 权限 | 关键入参 | 说明 |
+| --- | --- | --- | --- |
+| `GET /api/requisitions` | 模块:requisition | — | `{rows:[...]}`，前 10 张；**领料人只能看到自己的单据**（应用层拼 `WHERE`） |
+| `GET /api/requisitions/<id>` | 模块:requisition | — | `{head, items}` |
+| `POST /api/requisitions` | 写权限:requisition.create | `warehouse_id`、`work_order_no`、`equipment_no`、`items[{part_id,quantity}]` | 单价取零件参考价做**快照**；单号 `RQ+YYYYMMDD+3位`；状态「待审核」 |
+| `POST /api/requisitions/<id>/approve` | 写权限:requisition.approve | — | **调 `sp_issue_requisition`**：逐行校验库存 → 行锁扣减 → 写「领用出库」流水 → 状态「已发料」；任一行不足则整单回滚 |
+| `POST /api/requisitions/<id>/reject` | 写权限:requisition.approve | — | 只允许「待审核」的单据；状态置「已驳回」，**库存不动、不写流水** |
+
+> **状态语义提醒**：这里的「已冲销」实际被当作"驳回"用。`spec.md` 里"已发料只能冲销重开"那条**没有对应入口**（已发料后无法退料）。口径统一待定（见 `docs/文档冲突清单.md` C02 / C11）。
+
+### 3.6 库存
+
+| 方法与路径 | 权限 | 关键入参 | 说明 |
+| --- | --- | --- | --- |
+| `GET /api/stock` | 模块:stock | `keyword`、`warehouse_id` | `{rows:[...]}`；库管员被强制只看自己仓；上限 300 |
+| `GET /api/stock/alerts` | 模块:stock | — | 低于安全库存的清单（按缺口倒序，前 50） |
+| `POST /api/stock/check` | 写权限:stock.check | `warehouse_id`、`part_id`、`new_qty` | **调 `sp_adjust_stock`**：把账面改成实盘数，差额写「盘点调整」流水；新数量不能为负 |
+
+### 3.7 报表
+
+| 方法与路径 | 权限 | 关键入参 | 说明 |
+| --- | --- | --- | --- |
+| `GET /api/reports/stock-value` | 模块:report | — | `{rows, total, max}`，按类别汇总"数量×参考单价" |
+| `GET /api/reports/consumption` | 模块:report | `ym`（默认本月） | `{ym, rows, total, max}`，只统计「已发料」的单据，取 Top 8 |
+
+### 3.8 AI（占位，不在排期）
+
+| 方法与路径 | 权限 | 说明 |
+| --- | --- | --- |
+| `GET /api/ai/overview` | 登录 | 只读：库存全景视图样例 + 调用日志 + 建议列表。`AI_ENABLED` 未设置，页面永远显示「未启用」 |
+
+> 用户已明确：**所有涉及 AI 的模块与文档都不在本项目排期内**，属于全部开发与答辩结束后才考虑的扩展。这里保留接口只为证明"表结构和只读边界已经留好"。
+
+---
+
+## 四、写侧硬约束（后端必须守住，前端不要绕）
+
+1. **库存与流水没有直写接口**。所有 `part_stock`、`stock_log` 的变更只能经过三个存储过程：`sp_receive_purchase`（入库）、`sp_issue_requisition`（发料）、`sp_adjust_stock`（盘点）。应用账号对这两张表没有 `UPDATE`/`INSERT` 权限。
+2. **主数据与单据**走表级 DML，范围限于 `06_grant.sql` 授权的表。
+3. **删除一律"先查引用、再删"**；被引用的主数据只能停用，避免历史单据失去参照。
+4. **金额与数量**：金额两位小数、数量最多三位小数；前端只负责展示格式，计算在后端。
+
+---
+
+## 五、明确不在本版契约内（避免按旧文档开发）
+
+| 项 | 状态 | 说明 |
+| --- | --- | --- |
+| 列表分页 `page/size` | **不做** | 用固定上限 + `X-Total` + "已截断"提示代替 |
+| 采购下单自动带出供应价 | **未实现** | 建单页单价目前取零件参考价；`spec.md` 要求"按 supply 表带出"，尚未实现 |
+| 退供应商（零散件） | **不做** | 已定案改为"整单拒收"（见下一条）；已收部分货后再退几件的场景明确不支持，列为报告局限 |
+| 冲销（发料后退料） | **已定案，待实施** | ADR-023：`sp_reverse_requisition` + 「已驳回」「领用退回」枚举值 + `reverse_by/reverse_time` 两列；整单全额、只能一次 |
+| 整单拒收（到货验收整批退回） | **已定案，待实施** | ADR-023：`purchase_order.status` 追加「已拒收」，前置条件"一行都没收过"，不写库存与流水，加 `reject_reason/rejected_by/rejected_at` 三列 |
+| 多层 BOM 展开与缺件计算 | **未实现** | 只支持单层父子关系；缺件计算未做 |
+| 库存预警"长期未动" | **未实现** | 视图 `v_stock_slow` 已有，但没有接口和界面 |
+| 消耗统计按类别 | **未实现** | 当前只按零件×月份 |
+| 一条命令建库 | **阶段 6** | `scripts/init_db.bat`、`start.bat` 属最终阶段任务 |
+
+---
+
+## 六、版本记录
+
+| 版本 | 日期 | 改了什么 | 为什么 |
+| --- | --- | --- | --- |
+| v1.0 | 2026-12-05 | 阶段 3 初版：18 个页面路由、`page/size` 分页、供应价含 `is_latest` | 当时按"每个功能一个页面"设想 |
+| v2.0 | 2026-12-10 | **按现有实现重写，v1 作废**：单页 + 面板；去掉分页；供应价改为"价格记录"；接口表按真实权限与返回形状重列 | 用户决定：以现有代码为准重写契约，作为后续开发依据 |

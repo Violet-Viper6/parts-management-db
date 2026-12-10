@@ -26,7 +26,7 @@
 | 5 | 零件 | `part` | 主数据 | 零件主数据，编码唯一 |
 | 6 | 零件库存 | `part_stock` | 业务 | 「仓库×零件」的当前数量（联系实体） |
 | 7 | 供应商 | `supplier` | 主数据 | 供应商档案、信用评级 |
-| 8 | 供应关系 | `supply` | 业务 | 「供应商×零件」的供应价，按生效日期版本化（联系实体） |
+| 8 | 供应关系 | `supply` | 业务 | 「供应商×零件」的报价记录，按「价格记录日期」保存多条（联系实体） |
 | 9 | 采购单 | `purchase_order` | 单据 | 表头 |
 | 10 | 采购明细 | `purchase_item` | 明细 | 单据行 |
 | 11 | 物料清单 | `bom` | 业务 | 零件之间的装配用量（自关联，联系实体） |
@@ -91,8 +91,10 @@
 **supplier** 供应商
 `PK id` ｜ `UK supplier_code` ｜ supplier_name ｜ contact_person ｜ phone ｜ email ｜ credit_level ｜ address ｜ status ｜ remark ｜ created_at
 
-**supply** 供应关系（版本化）
+**supply** 供应关系（价格记录）
 `PK(supplier_id, part_id, effective_date)` ｜ `FK supplier_id→supplier` ｜ `FK part_id→part` ｜ supply_price ｜ lead_time_days ｜ min_order_qty ｜ remark ｜ created_at
+
+> `effective_date` 语义：**这条价格是哪天记录的**（页面列名「价格记录日期」）。同一供应商×零件可以有多个不同日期的记录；系统不判断哪条"最新/当前生效"，取哪条由人判断。
 
 **purchase_order** 采购单
 `PK id` ｜ `UK order_no` ｜ `FK supplier_id→supplier` ｜ status ｜ order_date ｜ expected_date ｜ total_amount ｜ `FK created_by→sys_user` ｜ remark ｜ created_at ｜ updated_at
@@ -161,7 +163,7 @@
 | ② 库存不能为负 | `part_stock.quantity CHECK(quantity>=0)` + 发料事务 `SELECT ... FOR UPDATE` | CHECK 本阶段；事务阶段 3 |
 | ③ 先审核后发料、已发料不可改 | `requisition.status ENUM` + 存储过程校验状态 | 阶段 3 |
 | ④ 每次库存变动必写流水、流水只增不改 | 存储过程统一写 `stock_log`；触发器/权限禁止改流水 | 阶段 3 |
-| ⑤ 同供应商同零件一条供应关系（价格按生效日期版本化） | 主键 `(supplier_id, part_id, effective_date)` | 阶段 2（本脚本） |
+| ⑤ 同供应商同零件同一天只记一条价（可留多条不同日期的报价） | 主键 `(supplier_id, part_id, effective_date)` | 阶段 2（本脚本） |
 | ⑥ BOM 组件不能是零件自身 | `CHECK(parent_part_id <> component_part_id)` + 应用层防多级成环 | CHECK 本阶段；防环阶段 4 |
 
 > 审计后补强的同表校验（见 `constraint-audit.md`）：`parts_category.chk_cat_level`（层级与父级一致）、`stock_log.chk_log_balance`（后结存=前结存+变动，账实相符）、`requisition.chk_req_reviewer`（非待审核必须有审核人）、`requisition.chk_req_review_time`（审核时间≥申请时间）。
@@ -190,7 +192,7 @@
 | --- | --- | --- |
 | `part` | `part_code`(UK)、`category_id` | 按编码查、按类别统计 |
 | `part_stock` | `(warehouse_id, part_id)`(UK)、`part_id` | 查某仓某零件、查某零件各仓分布 |
-| `supply` | `(supplier_id, part_id, effective_date)`(PK)、`part_id` | 比价、取某零件最新供应价 |
+| `supply` | `(supplier_id, part_id, effective_date)`(PK)、`part_id` | 比价、查某零件各家的报价记录 |
 | `purchase_order` | `order_no`(UK)、`(supplier_id, order_date)` | 按供应商/时间查单 |
 | `purchase_item` | `(order_id, part_id)`(UK)、`part_id` | 单据展开、按零件统计采购 |
 | `requisition` | `req_no`(UK)、`(status, warehouse_id)`、`requester_id` | 待审核列表、按仓/人查 |
@@ -225,8 +227,10 @@
 
 1. **类别树用自关联 `parent_id`**：比「写死两级字段」更标准，将来扩到三级也不用改表。
 2. **库存 `part_stock` 按「仓库×零件」一条**，主键外另加 `UNIQUE(warehouse_id, part_id)`，保证不重复。
-3. **供应价版本化**：`supply` 用 `(supplier_id, part_id, effective_date)` 做主键，既满足「一供应商一零件一条当前关系」（取最新生效日期那行），又能留历史价，不额外加表。
-4. **单据状态用 `ENUM`**：`requisition.status ∈ {待审核, 已发料, 已冲销}`（**严格按模板 2.2 的三种状态，不加多余的**）；`purchase_order.status ∈ {草稿, 已下单, 部分到货, 已到货, 已取消}`（模板未规定，按「支持部分到货」细化）。直观、能防乱填。
+3. **供应价用"价格记录"而不是"价格版本"**：`supply` 用 `(supplier_id, part_id, effective_date)` 做主键，保证"同一供应商×零件×日期"不重复；同一组合可以有多个不同日期的记录，用来留报价历史。**系统不做"哪条是当前价"的判断**——那需要截止日期和区间校验，这一版没做，取哪条由人决定。早期文档写的"版本化、取最新生效那行"已按 2026-12-10 的决定作废（见 ADR-021）。
+4. **单据状态用 `ENUM`**：`requisition.status ∈ {待审核, 已驳回, 已发料, 已冲销}`（四种：驳回归"不记账的作废"，冲销归"发料后整单退回"，见 ADR-023）；`purchase_order.status ∈ {草稿, 已下单, 部分到货, 已到货, 已取消, 已拒收}`（模板未规定，按"支持部分到货 + 整单拒收"细化）。直观、能防乱填。
+
+> **实施状态（2026-12-10）**：上面两种枚举是本表**定案后的目标形态**，`已驳回` / `已拒收` / `领用退回` 三个值**尚未写进 `01_schema.sql`**，随 ADR-023 的代码实施一并追加（末尾追加，只改元数据）。在此之前，库里仍是旧的三种 / 五种状态。
 
 > 若你对以上任一点有不同意见，告诉我，改完再定稿。默认按本方案进入阶段 3。
 

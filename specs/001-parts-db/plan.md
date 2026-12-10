@@ -1,7 +1,7 @@
 # 技术方案（plan.md）— 零件管理系统数据库
 
 > 阶段 1 产物 ｜ 回答「**怎么做**」以及你最关心的「**换电脑 / 答辩现场怎么跑起来**」。
-> 状态：**v1.0（阶段 1 定稿，2026-12-03 确认）**。技术栈、部署方案、项目路径已确认；AI 预留接口、第 3 周按进度决定。
+> 状态：**v1.0（阶段 1 定稿，2026-12-03 确认）**。技术栈、部署方案、项目路径已确认；AI 已于 2026-12-10 **整体移出排期**（见 §5 决策表第 2 条）。
 > 写作原则：说人话，讲清每个选择「为什么」，不用空洞名词。
 
 ---
@@ -32,11 +32,11 @@ Flask 单体应用（Python）  ── 手写 SQL / 调存储过程 ──▶  M
 | 层 | 选择 | 为什么选它（大白话） |
 | --- | --- | --- |
 | 数据库 | MySQL 8.0+（InnoDB） | 课程要求；支持事务、外键、CHECK、窗口函数、CTE，报告里的功能都能落地 |
-| 后端语言 | Python 3.11 + Flask 3.x | 代码短、学得快；报告 1.4 节本来就给了这个选项，前后一致 |
+| 后端语言 | Python 3.11 及以上（本机实跑 3.13.0）+ Flask 3.x | 代码短、学得快；报告 1.4 节本来就给了这个选项，前后一致 |
 | 页面 | **Jinja2 薄壳**（H5/CSS/原生 JS 为主体，只出现少量 `{{ }}`/`{% %}` 填空与公共部分复用）+ `fetch` 调接口 | 前端仍是三大件；不用装 Node、不用打包，**换电脑少一个大依赖**，最省事 |
 | 数据访问 | **PyMySQL 手写 SQL**（不用 ORM） | 课程考的就是 SQL。用 ORM 会把 SQL 藏起来，评委看不到你的 SQL 能力 |
-| 建库 | 纯 `.sql` 脚本（schema / seed / objects） | 可复现，一条命令重建，杜绝「只在我电脑上能跑」 |
-| AI（可选） | 任意 OpenAI 兼容接口（DeepSeek / 通义等） | 走 HTTP，换模型只改配置，不绑死一家。**本次先预留接口，第 3 周按进度决定是否实现** |
+| 建库 | 纯 `.sql` 脚本（schema / seed / objects） | 可复现：重跑脚本即可重建，杜绝「只在我电脑上能跑」。（当前是 7 个脚本按序执行；"一条命令"的批处理属阶段 6，见 `spec.md` §9） |
+| AI（**不在本项目排期**） | 任意 OpenAI 兼容接口（DeepSeek / 通义等） | 用户已于 2026-12-10 决定：AI 全部移出排期，属于"所有开发与答辩结束后才考虑添加的功能"。库里只保留两张支撑表（`ai_request_log`、`ai_suggestion`）、一个只读视图和一个永不启用的占位接口 |
 | 打包 | PyInstaller（把后端打成一个 exe） | 答辩电脑不用装 Python，双击就能起服务 |
 
 > **为什么不前后端分离（Vue/React + 独立后端）？**
@@ -54,12 +54,27 @@ db/
   objects/06_grant.sql      账号与权限
   seed/07_seed.sql          测试数据（几百~几千行，够演示又不慢）
   queries/                  常用查询与统计 SQL（报告 4.7、5.4 用）
-scripts/
+scripts/                    ← 尚未创建，属阶段 6（最终阶段）任务
   init_db.bat               一键建库：建库→导 schema→导 objects→导 seed
   start.bat                 一键启动：开便携 MySQL → 开应用 → 打开浏览器
 server/
-  app.py / models / routes / templates / static
+  app.py / models / routes / templates / static   ← 实际未拆 models/routes，见 1.4
 ```
+
+> **状态说明（2026-12-10）**：`scripts/` 目录与上面两个批处理**尚未创建**，已划到**阶段 6（最终阶段）**。
+> 当前建库方式是手工依次执行 `db/` 下 `01→07` 七个脚本（`06_grant.sql` 需用 root 执行），详见 `README.md`。
+
+### 1.4 v1.1 实际落地情况（与真实代码对齐）
+
+第 1.3 节是**最初规划**；实际落地时有三处简化。写报告贴目录结构、或按目录找代码时，请以本节为准：
+
+| 规划 | 实际 | 原因 |
+| --- | --- | --- |
+| `server/app.py` 加 `models/`、`routes/` 两个目录 | 只有 `app.py`、`db.py`、`security.py`、`templates/`、`static/`、`tools/`；**没有** `models/`、`routes/` | 单体规模小，所有路由集中在 `app.py` 更好读；数据访问单独放 `db.py`，密码与角色单独放 `security.py` |
+| `db/queries/` 常用查询目录 | **没有**该目录 | 统计查询已用 6 个视图封装，接口里直接写 SQL，不需要再存一份 query 文件 |
+| `server/tools/` 未规划 | 实际存在 `smoke_test.py`、`ui_check.py`、`ui_flow.py`、`shots.py` | 阶段 4 起补的自检与截图脚本 |
+
+> 结论：**目录结构以 1.4 节为准**；1.3 节保留为历史规划，答辩时可用来讲"计划怎么调成了实际"。
 
 ## 2. 环境与迁移方案（这是你最关心的一块）
 
@@ -94,17 +109,17 @@ server/
 ```bat
 :: 1) 初始化数据目录（只做一次）。--no-defaults 防止读到系统里已装 MySQL 的 my.ini
 runtime\mysql\bin\mysqld --no-defaults --initialize-insecure --datadir=runtime\mysql\data
-:: 2) 后台启动 MySQL，端口用 5050，避开系统 MySQL 的 3306
-start "" runtime\mysql\bin\mysqld --no-defaults --datadir=runtime\mysql\data --port=5050 --console
+:: 2) 后台启动 MySQL，端口用 3311，避开系统 MySQL 的 3306
+start "" runtime\mysql\bin\mysqld --no-defaults --datadir=runtime\mysql\data --port=3311 --console
 :: 3) 等几秒后建库并导入（客户端用全路径，避免调到系统那个 mysql）
-runtime\mysql\bin\mysql --no-defaults -h 127.0.0.1 -P 5050 -u root < db\schema\01_schema.sql
-runtime\mysql\bin\mysql --no-defaults -h 127.0.0.1 -P 5050 -u root parts_db < db\objects\02_index.sql
+runtime\mysql\bin\mysql --no-defaults -h 127.0.0.1 -P 3311 -u root < db\schema\01_schema.sql
+runtime\mysql\bin\mysql --no-defaults -h 127.0.0.1 -P 3311 -u root parts_db < db\objects\02_index.sql
 ...（依次导入 views/triggers/procedures/grant/seed）
 ```
 > 说明：`--initialize-insecure` 表示 root 初始无密码（本地演示够了）；报告里 4.1 节会写正式的建账号+授权脚本，两者不冲突——演示用便携版，正式设计按报告写。
-> 端口固定 **5050**（避开系统 MySQL 的 3306）；`--no-defaults` 让它**完全不读**系统里已装 MySQL 的 `my.ini`，两头互不干扰。
+> 端口固定 **3311**（与当前开发环境一致，同时避开系统 MySQL 的 3306）；`--no-defaults` 让它**完全不读**系统里已装 MySQL 的 `my.ini`，两头互不干扰。
 
-**日常演示（`start.bat`）：** 起便携 MySQL（监听 5050）→ 起 `app.exe`（网页 5000）→ 打开浏览器。**双击一下，10 秒进系统。**
+**日常演示（`start.bat`）：** 起便携 MySQL（监听 3311）→ 起 `app.exe`（网页 5000）→ 打开浏览器。**双击一下，10 秒进系统。**
 
 **换电脑的迁移步骤（写进答辩 SOP，现场照做）：**
 1. 把整个 `零件管理系统数据库` 文件夹拷到 U 盘 / 网盘。
@@ -143,12 +158,12 @@ runtime\mysql\bin\mysql --no-defaults -h 127.0.0.1 -P 5050 -u root parts_db < db
 
 ### 2.7 与「已装 MySQL」共存（端口 / 配置隔离 / 连接配置化）
 
-**先回答：MySQL 能监听任何空闲端口，用 5050 完全可以**（不是只能 3306）。这样即便目标电脑已经装了 MySQL、正占用 3306，便携版用 5050 也不打架。网页（Flask）仍用 5000，和 5050 不冲突。**唯一要做的是确认 5050 没被别的软件占用**（一般不会；启动脚本会顺手探测，被占就自动换 5051）。
+**先回答：MySQL 能监听任何空闲端口，用 3311 完全可以**（不是只能 3306）。这样即便目标电脑已经装了 MySQL、正占用 3306，我们的实例用 3311 也不打架。网页（Flask）仍用 5000，和 3311 不冲突。**唯一要做的是确认 3311 没被别的软件占用**；如果被占用，手动改 `server/.env` 里的 `DB_PORT`（没有"自动探测、自动换端口"的脚本，这一点以本文为准）。
 
 | 潜在冲突 | 会不会发生 | 怎么处理 |
 | --- | --- | --- |
 | **版本不一致**（对方装 5.7/8.4，便携是 8.0） | 不冲突 | 便携版是项目文件夹里的独立进程，用自己的程序和数据，跟已装版本各跑各的；数据靠脚本重建，与版本无关 |
-| **端口 3306** | 可能 | 便携版改用 **5050**，避开 3306 |
+| **端口 3306** | 可能 | 本项目统一用 **3311**，避开 3306 |
 | **配置文件 my.ini** | 可能 | 启动加 `--no-defaults`（或 `--defaults-file=...`），**不读**系统 MySQL 的配置 |
 | **命令行客户端调错版本** | 可能 | 一律用全路径 `runtime\mysql\bin\mysql.exe` |
 | **Windows 服务冲突** | 不会 | 便携版是控制台进程，不注册服务 |
@@ -158,14 +173,14 @@ runtime\mysql\bin\mysql --no-defaults -h 127.0.0.1 -P 5050 -u root parts_db < db
 
 ```
 DB_HOST=127.0.0.1
-DB_PORT=5050        # 用便携 MySQL 就填 5050；用已装 MySQL 就填 3306
-DB_USER=root
-DB_PASSWORD=        # 便携版初始为空；已装版填你设的密码
+DB_PORT=3311            # 本项目统一用 3311（不是 3306，与系统 MySQL 互不干扰）
+DB_USER=app_user        # 应用账号：业务表可读写，但没有 part_stock / stock_log 的直改权
+DB_PASSWORD=app_local_demo
 DB_NAME=parts_db
 ```
 
-- 目标电脑**已装 MySQL**：`.env` 改成 `3306 + 你的密码`，**便携版不用起**，直接用已装的（现场更稳）。
-- 目标电脑**没装 MySQL**：用便携版，`.env` 填 `5050`。
+- 目标电脑**已装 MySQL**：可以继续用已装实例另建一套空库，端口按那台机器的实际情况填；**便携版不用起**，现场更稳。
+- 目标电脑**没装 MySQL**：用便携版，`DB_PORT` 填便携实例启动时用的端口（当前方案统一为 `3311`）。
 - 两者只是**改几行配置**，代码不动。现场策略：**能用已装的优先用；没有再用便携兜底。**
 
 `server/.env` 不进 Git（已在 `.gitignore` 里排除），换电脑手动填一次即可。
@@ -186,7 +201,7 @@ DB_NAME=parts_db
 | --- | --- |
 | 便携 MySQL 在答辩电脑起不来 | 第 3 周做一次「换电脑演练」；同时备 Docker 方案 + 一份 full_backup.sql |
 | 存储过程/触发器写不对 | 第 2 周就用小型测试数据反复跑；关键逻辑写「预期结果」用例 |
-| 时间不够，AI 做不完 | AI 是 P2/选做，砍掉不影响及格；先保 P0 |
+| 时间不够，功能做不完 | AI 已整体移出排期，不占时间；剩余功能按 P0 → P1 顺序取舍，先保主干闭环 |
 | 报告写偏成「前端设计」 | 章程第 4 条卡死：只写模板已有章节 |
 | 演示数据太少看不出效果 | seed 造几百~几千行，够统计报表出图 |
 
@@ -195,7 +210,7 @@ DB_NAME=parts_db
 | # | 决策项 | 结论 |
 | --- | --- | --- |
 | 1 | 技术栈 | ✅ **Flask + Jinja2 服务端渲染 + PyMySQL 手写 SQL**（不用 ORM、不前后端分离） |
-| 2 | AI 助手 | 🕒 **预留接口，第 3 周按进度决定**是否实现（不阻塞 P0） |
+| 2 | AI 助手 | ❌ **移出排期**（2026-12-10 确认）：属于"全部开发与答辩结束后才考虑添加的功能"，当前只保留表结构与只读视图，不做模型调用 |
 | 3 | 部署首选 | ✅ **方案 A 便携一键包**（拷文件夹双击即跑）；Docker 仅自查自用，不作答辩依赖 |
 | 4 | 项目路径 | ✅ `F:\code\vb微项目\零件管理系统数据库` |
 
