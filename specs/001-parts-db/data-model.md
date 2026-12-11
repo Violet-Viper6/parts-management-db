@@ -97,7 +97,7 @@
 > `effective_date` 语义：**这条价格是哪天记录的**（页面列名「价格记录日期」）。同一供应商×零件可以有多个不同日期的记录；系统不判断哪条"最新/当前生效"，取哪条由人判断。
 
 **purchase_order** 采购单
-`PK id` ｜ `UK order_no` ｜ `FK supplier_id→supplier` ｜ status ｜ order_date ｜ expected_date ｜ total_amount ｜ `FK created_by→sys_user` ｜ remark ｜ created_at ｜ updated_at
+`PK id` ｜ `UK order_no` ｜ `FK supplier_id→supplier` ｜ status ｜ order_date ｜ expected_date ｜ total_amount ｜ `FK created_by→sys_user` ｜ reject_reason ｜ `FK rejected_by→sys_user(可空)` ｜ rejected_at ｜ remark ｜ created_at ｜ updated_at
 
 **purchase_item** 采购明细
 `PK id` ｜ `FK order_id→purchase_order` ｜ `FK part_id→part` ｜ quantity ｜ unit_price ｜ amount(生成列=数量×单价) ｜ received_qty ｜ `UK(order_id, part_id)` ｜ remark
@@ -106,7 +106,7 @@
 `PK id` ｜ `FK parent_part_id→part` ｜ `FK component_part_id→part` ｜ qty ｜ `UK(parent_part_id, component_part_id)` ｜ `CHECK parent<>component` ｜ remark
 
 **requisition** 领用单
-`PK id` ｜ `UK req_no` ｜ `FK warehouse_id→warehouse` ｜ `FK requester_id→sys_user` ｜ work_order_no ｜ equipment_no ｜ status ｜ apply_time ｜ `FK reviewer_id→sys_user(可空)` ｜ review_time ｜ total_amount ｜ remark
+`PK id` ｜ `UK req_no` ｜ `FK warehouse_id→warehouse` ｜ `FK requester_id→sys_user` ｜ work_order_no ｜ equipment_no ｜ status ｜ apply_time ｜ `FK reviewer_id→sys_user(可空)` ｜ review_time ｜ `FK reverse_by→sys_user(可空)` ｜ reverse_time ｜ total_amount ｜ remark
 
 **req_item** 领用明细
 `PK id` ｜ `FK requisition_id→requisition` ｜ `FK part_id→part` ｜ quantity ｜ unit_price ｜ amount(生成列) ｜ `UK(requisition_id, part_id)` ｜ remark
@@ -151,6 +151,8 @@
 | `purchase_item.order_id` | purchase_order | **CASCADE** | 删表头连带删明细 |
 | `req_item.requisition_id` | requisition | **CASCADE** | 删表头连带删明细 |
 | `stock_log.*` | part/warehouse | RESTRICT | 有流水不许删，保审计 |
+| `purchase_order.rejected_by` | sys_user | SET NULL | 拒收人账号删了，拒收记录仍保留 |
+| `requisition.reverse_by` | sys_user | RESTRICT | 有冲销记录的操作人不得删 |
 | `ai_suggestion.request_id` | ai_request_log | SET NULL | 日志删了建议还在 |
 
 > 注：`bom` 的父/子件外键、`parts_category.parent_id`、`requisition.reviewer_id` 都用 `ON UPDATE/DELETE RESTRICT`（不是 CASCADE）。因为 MySQL 不允许「带级联动作的外键列同时出现在 CHECK 里」（会报错 3823）。代理主键/审核人本就不该被随意改删，RESTRICT 无副作用。这是实跑验证后修正的，见 `schema-validation.md` 第 4、4.1 节。
@@ -230,7 +232,7 @@
 3. **供应价用"价格记录"而不是"价格版本"**：`supply` 用 `(supplier_id, part_id, effective_date)` 做主键，保证"同一供应商×零件×日期"不重复；同一组合可以有多个不同日期的记录，用来留报价历史。**系统不做"哪条是当前价"的判断**——那需要截止日期和区间校验，这一版没做，取哪条由人决定。早期文档写的"版本化、取最新生效那行"已按 2026-12-10 的决定作废（见 ADR-021）。
 4. **单据状态用 `ENUM`**：`requisition.status ∈ {待审核, 已驳回, 已发料, 已冲销}`（四种：驳回归"不记账的作废"，冲销归"发料后整单退回"，见 ADR-023）；`purchase_order.status ∈ {草稿, 已下单, 部分到货, 已到货, 已取消, 已拒收}`（模板未规定，按"支持部分到货 + 整单拒收"细化）。直观、能防乱填。
 
-> **实施状态（2026-12-10）**：上面两种枚举是本表**定案后的目标形态**，`已驳回` / `已拒收` / `领用退回` 三个值**尚未写进 `01_schema.sql`**，随 ADR-023 的代码实施一并追加（末尾追加，只改元数据）。在此之前，库里仍是旧的三种 / 五种状态。
+> **实施状态（2026-12-10 已实施）**：上面两种枚举与 `领用退回` 已经写进 `db/schema/01_schema.sql`（末尾追加，只改元数据），并新增 `purchase_order.reject_reason/rejected_by/rejected_at` 三列、`requisition.reverse_by/reverse_time` 两列及两个外键；`sp_reverse_requisition` 已建、`04_trigger.sql` 已补 `已驳回`。全量脚本重灌 `exit=0`，冒烟 70 项全过。
 
 > 若你对以上任一点有不同意见，告诉我，改完再定稿。默认按本方案进入阶段 3。
 

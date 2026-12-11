@@ -67,7 +67,33 @@ def main():
             stock_before is not None and stock_after is not None and abs(stock_before - stock_after - 5) < 0.001,
             (stock_before, stock_after))
 
-        print("\n[3] 页面里新增零件（主数据写接口）")
+        print("\n[3] 页面里冲销退回（把刚发的单整单退回）")
+        pg.goto(BASE + "/?demo=panel:requisition&noanim=1", wait_until="networkidle"); pg.wait_for_timeout(900)
+        rows = pg.locator("#reqRows tr")
+        picked = False
+        for i in range(rows.count()):
+            if "已发料" in rows.nth(i).inner_text():
+                rows.nth(i).click(); picked = True; break
+        pg.wait_for_timeout(800)
+        chk("找到已发料的单据并选中", picked)
+        chk("明细区出现「冲销退回」按钮", pg.locator("#reqReverse").count() == 1)
+        stock_before2 = stock_of(pg, part_code="C-FAST-BOLT-0001")
+        pg.goto(BASE + "/?demo=panel:requisition&noanim=1", wait_until="networkidle"); pg.wait_for_timeout(900)
+        rows = pg.locator("#reqRows tr")
+        for i in range(rows.count()):
+            if "已发料" in rows.nth(i).inner_text():
+                rows.nth(i).click(); break
+        pg.wait_for_timeout(700)
+        pg.click("#reqReverse"); pg.wait_for_timeout(500)
+        pg.click("#modalOk"); pg.wait_for_timeout(1800)
+        pg.goto(BASE + "/?demo=panel:requisition&noanim=1", wait_until="networkidle"); pg.wait_for_timeout(900)
+        chk("列表里出现「已冲销」", "已冲销" in pg.inner_text("#reqRows"), pg.inner_text("#reqRows")[:80])
+        stock_after2 = stock_of(pg, part_code="C-FAST-BOLT-0001")
+        chk("冲销后库存加回 5（%s → %s）" % (stock_before2, stock_after2),
+            stock_before2 is not None and stock_after2 is not None and abs(stock_after2 - stock_before2 - 5) < 0.001,
+            (stock_before2, stock_after2))
+
+        print("\n[4] 页面里新增零件（主数据写接口）")
         pg.goto(BASE + "/?demo=panel:master&noanim=1", wait_until="networkidle")
         pg.wait_for_timeout(800)
         n0 = pg.locator("#rowsParts tr").count()
@@ -85,6 +111,24 @@ def main():
         n1 = pg.locator("#rowsParts tr").count()
         chk("零件多了一条 (%d → %d)" % (n0, n1), n1 == n0 + 1, n1)
         chk("新零件出现在表格", "UI-P-001" in pg.inner_text("#rowsParts"))
+
+        print("\n[5] 页面里整单拒收（新建单一行未收 → 拒收）")
+        pg.goto(BASE + "/?demo=panel:purchase&noanim=1", wait_until="networkidle"); pg.wait_for_timeout(900)
+        pg.click("#poNew"); pg.wait_for_timeout(500)
+        pg.select_option("#modalBody select[name=supplier_id]", index=0)
+        pg.select_option("#itemBody .it-part", value="1")
+        pg.fill("#itemBody .it-qty", "3")
+        pg.click("#modalOk"); pg.wait_for_timeout(1600)
+        pg.goto(BASE + "/?demo=panel:purchase&noanim=1", wait_until="networkidle"); pg.wait_for_timeout(1000)
+        # 新建单 order_date 是今天，排在 #rcvOrder 第一个真实选项（index 0 是占位提示）
+        pg.select_option("#rcvOrder", index=1)
+        pg.wait_for_timeout(700)
+        chk("出现「整单拒收」按钮", pg.locator("#poReject").count() == 1)
+        pg.click("#poReject"); pg.wait_for_timeout(500)
+        pg.fill("#modalBody input[name=reject_reason]", "整批抽检不合格")
+        pg.click("#modalOk"); pg.wait_for_timeout(1800)
+        pg.goto(BASE + "/?demo=panel:purchase&noanim=1", wait_until="networkidle"); pg.wait_for_timeout(900)
+        chk("采购单出现「已拒收」", "已拒收" in pg.inner_text("#poRows"), pg.inner_text("#poRows")[:120])
 
         b.close()
 

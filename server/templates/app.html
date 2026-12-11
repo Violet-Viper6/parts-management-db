@@ -333,11 +333,12 @@
           <select class="q" id="rcvOrder" style="min-width:340px"></select>
           <button class="btn" id="rcvDo">确认入库 · 写流水</button>
           <button class="btn" id="poCancel">取消该单</button>
-          <span class="tip">实收数量可修改；已收完的行不再显示输入框</span>
+          <button class="btn" id="poReject">整单拒收</button>
+          <span class="tip">实收数量可修改；已收完的行不再显示输入框；「整单拒收」仅对一行未收的单据有效</span>
         </div>
         <div class="in">
           <table class="t">
-            <thead><tr><th>零件</th><th>名称</th><th class="r">订购</th><th class="r">已收</th><th class="r">本次实收</th><th>入库仓</th></tr></thead>
+            <thead><tr><th>零件</th><th>名称</th><th>单位</th><th class="r">订购</th><th class="r">已收</th><th class="r">本次实收</th><th>入库仓</th></tr></thead>
             <tbody id="rcvItems"></tbody>
           </table>
         </div>
@@ -390,10 +391,15 @@
     </div>
     <div class="pb grow">
       <div class="card" id="stkAlert" style="flex:none;display:none;border-color:#4a2a10;background:#1a1209">
-        <div style="padding:14px 18px;display:flex;align-items:center;gap:12px;font-size:13.5px">
-          <span style="width:6px;height:6px;background:var(--warn);border-radius:50%;flex:none"></span>
-          <span style="flex:1;color:#e8c9a4" id="stkAlertTx"></span>
-          <button class="btn" style="padding:5px 12px;font-size:11.5px" onclick="document.querySelector('[data-k=purchase]') && window.APP && window.APP.openPanel('purchase')">去采购</button>
+        <div style="padding:14px 18px 12px">
+          <div style="display:flex;align-items:center;gap:10px">
+            <span style="width:6px;height:6px;background:var(--warn);border-radius:50%;flex:none"></span>
+            <b style="color:#e8c9a4;font-size:13.5px" id="stkAlertTitle">—</b>
+            <span style="flex:1"></span>
+            <button class="btn" style="padding:5px 12px;font-size:11.5px" id="stkAlertOnly">只看不足</button>
+            <button class="btn" style="padding:5px 12px;font-size:11.5px" onclick="document.querySelector('[data-k=purchase]') && window.APP && window.APP.openPanel('purchase')">去采购</button>
+          </div>
+          <ul id="stkAlertList" style="margin:9px 0 0;padding:0;list-style:none;font-size:12.5px;color:#b8ab9c;display:flex;flex-wrap:wrap;gap:6px 22px"></ul>
         </div>
       </div>
       <div class="card">
@@ -405,7 +411,15 @@
         </div>
         <div class="in">
           <table class="t">
-            <thead><tr><th>零件</th><th>名称</th><th>仓库</th><th>类别</th><th class="r">当前数量</th><th class="r">安全库存</th><th>状态</th></tr></thead>
+            <thead><tr>
+              <th class="srt" data-sort-tab="stock" data-sort-key="code">零件<span class="ar"></span></th>
+              <th class="srt" data-sort-tab="stock" data-sort-key="name">名称<span class="ar"></span></th>
+              <th class="srt" data-sort-tab="stock" data-sort-key="wh">仓库<span class="ar"></span></th>
+              <th class="srt" data-sort-tab="stock" data-sort-key="cat">类别<span class="ar"></span></th>
+              <th class="r srt" data-sort-tab="stock" data-sort-key="qty">当前数量<span class="ar"></span></th>
+              <th class="r srt" data-sort-tab="stock" data-sort-key="safety">安全库存<span class="ar"></span></th>
+              <th class="srt" data-sort-tab="stock" data-sort-key="status">状态<span class="ar"></span></th>
+            </tr></thead>
             <tbody id="stkRows"></tbody>
           </table>
         </div>
@@ -435,7 +449,7 @@
           <h3>月度消耗 Top <small>v_consumption_monthly · <span id="repConsYm">—</span> · 合计 <span id="repConsTotal">—</span></small></h3>
           <div class="in">
             <table class="t">
-              <thead><tr><th>零件</th><th>名称</th><th class="r">消耗量</th><th class="r">金额</th></tr></thead>
+              <thead><tr><th>零件</th><th>名称</th><th class="r">消耗量</th><th>单位</th><th class="r">金额</th></tr></thead>
               <tbody id="repCons"></tbody>
             </table>
           </div>
@@ -571,8 +585,8 @@ window.__SESSION__ = {
 </script>
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/SplitText.min.js"></script>
-<script src="{{ url_for('static', filename='panels.js', v='19') }}"></script>
-<script src="{{ url_for('static', filename='app.js', v='19') }}"></script>
+<script src="{{ url_for('static', filename='panels.js', v='21') }}"></script>
+<script src="{{ url_for('static', filename='app.js', v='21') }}"></script>
 <script src="{{ url_for('static', filename='seg.js', v='19') }}"></script>
 </body>
 </html>

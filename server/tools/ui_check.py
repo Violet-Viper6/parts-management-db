@@ -212,7 +212,29 @@ def main():
         chk("库存表 12 行", n == 12, n)
         chk("仓库下拉 3 项(全部 + 2 个启用仓)", pg.locator("#stkWh option").count() == 3, pg.locator("#stkWh option").count())
         chk("预警横幅可见", pg.is_visible("#stkAlert"))
-        chk("预警文案含零件编码", "-" in pg.inner_text("#stkAlertTx") and "当前" in pg.inner_text("#stkAlertTx"))
+        chk("预警标题含总数", "低于安全线" in pg.inner_text("#stkAlertTitle"), pg.inner_text("#stkAlertTitle"))
+        chk("预警列表列出不足项", pg.locator("#stkAlertList li").count() >= 1, pg.locator("#stkAlertList li").count())
+        chk("库存表头可排序(7 列)", pg.locator('th[data-sort-tab="stock"].srt').count() == 7,
+            pg.locator('th[data-sort-tab="stock"].srt').count())
+
+        def _first_qty():
+            return float(pg.locator("#stkRows tr").first.locator("td").nth(4).inner_text().split()[0].replace(",", ""))
+
+        pg.locator('th[data-sort-key="qty"]').click(); pg.wait_for_timeout(700)
+        q_asc = _first_qty()
+        pg.locator('th[data-sort-key="qty"]').click(); pg.wait_for_timeout(700)
+        q_desc = _first_qty()
+        chk("按数量升序→降序", q_asc <= q_desc, (q_asc, q_desc))
+
+        pg.click("#stkAlertOnly"); pg.wait_for_timeout(700)
+        only = pg.locator("#stkRows tr").count()
+        # 期望行数直接读横幅上的"共 N 项低于安全线"，避免把种子数据条数写死
+        expect_only = int(pg.inner_text("#stkAlertTitle").replace("共", "").split("项")[0].strip())
+        chk("「只看不足」只剩不足行", only == expect_only, (only, expect_only))
+        pg.click("#stkAlertOnly"); pg.wait_for_timeout(700)
+        chk("取消「只看不足」恢复全部", pg.locator("#stkRows tr").count() == n,
+            pg.locator("#stkRows tr").count())
+
         pg.fill("#stkKw", "导线"); pg.press("#stkKw", "Enter"); pg.wait_for_timeout(700)
         chk("关键字筛选生效", pg.locator("#stkRows tr").count() < n, pg.locator("#stkRows tr").count())
 
@@ -221,6 +243,8 @@ def main():
         chk("资金报表有类别条", pg.locator("#repValue li").count() >= 3, pg.locator("#repValue li").count())
         chk("合计不为空", pg.inner_text("#repValueTotal").startswith("¥"), pg.inner_text("#repValueTotal"))
         chk("消耗报表有行", pg.locator("#repCons tr").count() >= 1, pg.locator("#repCons tr").count())
+        unit_cell = pg.locator("#repCons tr").first.locator("td").nth(3).inner_text()
+        chk("消耗报表带单位", unit_cell.strip() != "", unit_cell)
         chk("消耗月份已填", pg.input_value("#repYm") != "", pg.input_value("#repYm"))
 
         print("\n[10] 导航扩展入口：AI 助手 / 退出登录")

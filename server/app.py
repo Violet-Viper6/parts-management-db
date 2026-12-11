@@ -259,13 +259,13 @@ def api_dashboard():
            ORDER BY r.apply_time LIMIT 4""")
 
     alerts = db.query(
-        """SELECT part_code, part_name, quantity, safety_stock,
+        """SELECT part_code, part_name, unit, quantity, safety_stock,
                   (safety_stock - quantity) AS gap
            FROM v_part_stock WHERE below_safety = 1
            ORDER BY gap DESC LIMIT 4""")
 
     top = db.query(
-        """SELECT part_code, part_name, qty, amount FROM v_consumption_monthly
+        """SELECT part_code, part_name, unit, qty, amount FROM v_consumption_monthly
            WHERE ym = %s ORDER BY qty DESC LIMIT 4""", (ym,))
 
     return ok({
@@ -373,7 +373,7 @@ def api_purchase_detail(oid):
     if not head:
         return fail("采购单不存在", 404)
     items = db.query(
-        """SELECT i.part_id, p.part_code, p.part_name, i.quantity, i.received_qty,
+        """SELECT i.part_id, p.part_code, p.part_name, p.unit, i.quantity, i.received_qty,
                   i.unit_price, i.amount
            FROM purchase_item i JOIN part p ON p.id=i.part_id
            WHERE i.order_id=%s ORDER BY i.id""", (oid,))
@@ -451,7 +451,7 @@ def api_requisition_detail(rid):
     if not head:
         return fail("领用单不存在", 404)
     items = db.query(
-        """SELECT ri.part_id, p.part_code, p.part_name, ri.quantity,
+        """SELECT ri.part_id, p.part_code, p.part_name, p.unit, ri.quantity,
                   ri.unit_price, ri.amount
            FROM req_item ri JOIN part p ON p.id = ri.part_id
            WHERE ri.requisition_id = %s ORDER BY ri.id""", (rid,))
@@ -469,29 +469,68 @@ def api_requisition_approve(rid):
     return ok({"requisition_id": rid}, "已审核发料，库存已扣减并写流水")
 
 
+@app.route("/api/requisitions/<int:rid>/reverse", methods=["POST"])
+@api_login_required
+@require_perm("requisition.approve")
+def api_requisition_reverse(rid):
+    """冲销退回：已发料 -> 已冲销，整单全额把库存加回，写「领用退回」流水。"""
+    try:
+        db.call_proc("sp_reverse_requisition", (rid, session["uid"]))
+    except Exception as e:
+        return fail(db_error(e))
+    return ok({"requisition_id": rid}, "已冲销，库存已加回并写「领用退回」流水")
+
+
 # ------------------------------------------------------------------ 库存
+# 库存列表允许排序的列（白名单：键 -> v_part_stock 的真实列名）
+STOCK_SORTS = {
+    "code":   "part_code",
+    "name":   "part_name",
+    "wh":     "wh_name",
+    "cat":    "cat_name",
+    "qty":    "quantity",
+    "safety": "safety_stock",
+    "status": "below_safety",
+}
+
+
 @app.route("/api/stock")
 @api_login_required
 @require_module("stock")
 def api_stock():
     kw = (request.args.get("keyword") or "").strip()
     wh = request.args.get("warehouse_id", type=int)
-    sql = """SELECT part_id, part_code, part_name, wh_code, wh_name, warehouse_id, quantity,
-                    safety_stock, below_safety, unit, cat_name
-             FROM v_part_stock WHERE 1=1"""
-    args = []
+    only = (request.args.get("below_safety") or "") == "1"
+
+    # 库管员只看自己仓（行级范围）：传了别的仓也强制改回自己的仓
+    if session.get("role_code") == "keeper" and session.get("warehouse_id"):
+        wh = session["warehouse_id"]
+
+    where, args = " WHERE 1=1", []
     if kw:
-        sql += " AND (part_code LIKE %s OR part_name LIKE %s)"
+        where += " AND (part_code LIKE %s OR part_name LIKE %s)"
         args += ["%" + kw + "%", "%" + kw + "%"]
     if wh:
-        sql += " AND warehouse_id = %s"
+        where += " AND warehouse_id = %s"
         args.append(wh)
-    # 库管员只看自己仓（行级范围）
-    if session.get("role_code") == "keeper" and session.get("warehouse_id"):
-        sql += " AND warehouse_id = %s"
-        args.append(session["warehouse_id"])
-    sql += " ORDER BY part_code, wh_code LIMIT 300"
-    return ok({"rows": db.query(sql, args)})
+    if only:
+        where += " AND below_safety = 1"
+
+    sort = (request.args.get("sort") or "").strip()
+    order = " ORDER BY part_code, wh_code"
+    if sort in STOCK_SORTS:
+        order = " ORDER BY %s %s, part_code ASC, wh_code ASC" % (
+            STOCK_SORTS[sort], "DESC" if (request.args.get("dir") or "").lower() == "desc" else "ASC")
+
+    total = db.scalar("SELECT COUNT(*) FROM v_part_stock" + where, args, default=0)
+    rows = db.query(
+        """SELECT part_id, part_code, part_name, wh_code, wh_name, warehouse_id, quantity,
+                  safety_stock, below_safety, unit, cat_name
+           FROM v_part_stock""" + where + order + " LIMIT 300", args)
+    # 保持原来的 {"rows": [...]} 形状，总条数照旧走 X-Total 响应头
+    resp = ok({"rows": rows})
+    resp.headers["X-Total"] = str(total)
+    return resp
 
 
 @app.route("/api/stock/alerts")
@@ -542,7 +581,7 @@ def api_report_value():
 def api_report_consumption():
     ym = request.args.get("ym") or db.scalar("SELECT DATE_FORMAT(CURDATE(), '%%Y-%%m')")
     rows = db.query(
-        """SELECT part_code, part_name, qty, amount FROM v_consumption_monthly
+        """SELECT part_code, part_name, unit, qty, amount FROM v_consumption_monthly
            WHERE ym = %s ORDER BY qty DESC LIMIT 8""", (ym,))
     total = sum(float(r["amount"]) for r in rows)
     return ok({"ym": ym, "rows": rows, "total": total,
@@ -1062,6 +1101,35 @@ def api_purchase_cancel(oid):
     return ok(None, "采购单已取消")
 
 
+@app.route("/api/purchases/<int:oid>/reject", methods=["POST"])
+@api_login_required
+@require_perm("purchase.receive")
+def api_purchase_reject(oid):
+    """整单拒收：一行都没收过才能做；不写库存、不写流水（货没进库，账面未发生）。"""
+    b = _body()
+    head = db.query_one(
+        """SELECT o.status,
+                  IFNULL((SELECT MAX(received_qty) FROM purchase_item WHERE order_id=o.id),0) AS max_recv
+           FROM purchase_order o WHERE o.id=%s""", (oid,))
+    if not head:
+        return fail("采购单不存在", 404)
+    if head["status"] == "已拒收":
+        return fail("该单已整单拒收")
+    if head["status"] not in ("草稿", "已下单"):
+        return fail("只有「草稿 / 已下单」的单据可以整单拒收")
+    if float(head["max_recv"] or 0) > 0:
+        return fail("这张单已经收过货，不能整单拒收（零散退货这一版不支持）")
+    reason = (b.get("reject_reason") or "").strip() or None
+    try:
+        db.execute(
+            """UPDATE purchase_order SET status='已拒收', reject_reason=%s,
+                      rejected_by=%s, rejected_at=NOW() WHERE id=%s""",
+            (reason, session["uid"], oid))
+    except Exception as e:
+        return fail(_friendly(e))
+    return ok(None, "已整单拒收，库存与流水未变动")
+
+
 # ------------------------------------------------------------------ 领用申请 / 驳回
 @app.route("/api/requisitions", methods=["POST"])
 @api_login_required
@@ -1130,11 +1198,11 @@ def api_requisition_reject(rid):
         return fail("只有「待审核」的单据可以驳回")
     try:
         db.execute(
-            """UPDATE requisition SET status='已冲销', reviewer_id=%s, review_time=NOW()
+            """UPDATE requisition SET status='已驳回', reviewer_id=%s, review_time=NOW()
                WHERE id=%s""", (session["uid"], rid))
     except Exception as e:
         return fail(_friendly(e))
-    return ok(None, "已驳回（冲销），库存未发生变动")
+    return ok(None, "已驳回（作废），库存未发生变动")
 
 
 # ==================================================================

@@ -4,8 +4,8 @@
 用法（先启动 app.py，再执行）：
     .venv\\Scripts\\python.exe server\\tools\\smoke_test.py [base_url]
 
-它做的是端到端验证：登录 → 主数据增改查 → 采购下单 → 到货入库 →
-领用申请 → 审核发料 / 驳回 → 盘点 → 报表，并断言库存与流水变化。
+它做的是端到端验证：登录 → 主数据增改查 → 采购下单 → 到货入库 / 整单拒收 →
+领用申请 → 审核发料 / 驳回 / 冲销退回 → 盘点 → 报表，并断言库存与流水变化。
 不修改数据库结构，跑完可以重跑 07_seed.sql 复位。
 """
 import json
@@ -151,6 +151,19 @@ def main():
     st, j = c.call("POST", "/api/purchases/%d/cancel" % po_id)
     check("已到货的单不能取消", st == 400, j.get("msg"))
 
+    # 整单拒收：全新单、一行未收 → 允许；已到货 / 已拒收 → 拒绝
+    st, j = c.call("POST", "/api/purchases", {"supplier_id": sup_id,
+                                              "items": [{"part_id": part_id, "quantity": 5, "unit_price": 2.3}]})
+    po2_id = j.get("data", {}).get("id")
+    before = stock_qty(c, wh_id, part_id)
+    st, j = c.call("POST", "/api/purchases/%d/reject" % po2_id, {"reject_reason": "抽检整批不合格"})
+    check("整单拒收(一行未收)成功", st == 200 and j["code"] == 0, j)
+    check("整单拒收不写库存", abs(stock_qty(c, wh_id, part_id) - before) < 0.001)
+    st, j = c.call("POST", "/api/purchases/%d/reject" % po2_id)
+    check("已拒收的单不能再拒收", st == 400, j.get("msg"))
+    st, j = c.call("POST", "/api/purchases/%d/reject" % po_id)
+    check("已到货的单不能整单拒收", st == 400, j.get("msg"))
+
     print("\n[6] 领用申请 → 审核发料")
     st, j = c.call("POST", "/api/requisitions", {"warehouse_id": wh_id, "work_order_no": "WO-T99",
                                                  "equipment_no": "EQ-T99",
@@ -165,6 +178,17 @@ def main():
     after = stock_qty(c, wh_id, part_id)
     check("发料后库存 -10", abs(before - after - 10) < 0.001, "%s → %s" % (before, after))
 
+    # 冲销：已发料 → 已冲销，整单加回库存 + 写「领用退回」流水；只能一次
+    before = stock_qty(c, wh_id, part_id)
+    st, j = c.call("POST", "/api/requisitions/%d/reverse" % rq_id)
+    check("冲销(调 sp_reverse_requisition)", st == 200 and j["code"] == 0, j)
+    after = stock_qty(c, wh_id, part_id)
+    check("冲销后库存 +10", abs(after - before - 10) < 0.001, "%s → %s" % (before, after))
+    st, j = c.call("GET", "/api/requisitions/%d" % rq_id)
+    check("冲销后状态=已冲销", j["data"]["head"]["status"] == "已冲销", j["data"]["head"].get("status"))
+    st, j = c.call("POST", "/api/requisitions/%d/reverse" % rq_id)
+    check("二次冲销被拒", st == 400 and "冲销" in j.get("msg", ""), j.get("msg"))
+
     # 库存不足：应整笔回滚
     before = stock_qty(c, wh_id, part_id)
     st, j = c.call("POST", "/api/requisitions", {"warehouse_id": wh_id,
@@ -174,7 +198,9 @@ def main():
     check("库存不足发料被拒(事务回滚)", st == 400, j.get("msg"))
     check("失败后库存未变", abs(stock_qty(c, wh_id, part_id) - before) < 0.001)
     st, j = c.call("POST", "/api/requisitions/%d/reject" % rid2)
-    check("驳回待审核单据(状态→已冲销)", st == 200 and j["code"] == 0, j)
+    check("驳回待审核单据(状态→已驳回)", st == 200 and j["code"] == 0, j)
+    st, j = c.call("GET", "/api/requisitions/%d" % rid2)
+    check("驳回后状态=已驳回", j["data"]["head"]["status"] == "已驳回", j["data"]["head"].get("status"))
 
     print("\n[7] 盘点调整")
     st, j = c.call("POST", "/api/stock/check", {"warehouse_id": wh_id, "part_id": part_id, "new_qty": 7})
@@ -187,6 +213,20 @@ def main():
     st, j = c.call("GET", "/api/stock?warehouse_id=%d" % wh_id)
     rows = [r for r in j["data"]["rows"] if r["part_id"] == part_id]
     check("视图里有该零件库存行", len(rows) == 1, rows)
+
+    print("\n[8b] 单位字段 / 库存排序 / 只看不足")
+    st, j = c.call("GET", "/api/reports/consumption")
+    check("消耗报表带单位", st == 200 and all(x.get("unit") for x in j["data"]["rows"]), j["data"]["rows"][:1])
+    st, j = c.call("GET", "/api/requisitions/2")
+    check("领用明细带单位", st == 200 and all(x.get("unit") for x in j["data"]["items"]), j["data"]["items"][:1])
+    st, j = c.call("GET", "/api/purchases/1")
+    check("采购明细带单位", st == 200 and all(x.get("unit") for x in j["data"]["items"]), j["data"]["items"][:1])
+    st, j = c.call("GET", "/api/stock?sort=qty&dir=desc")
+    qs = [float(x["quantity"]) for x in j["data"]["rows"]]
+    check("库存按数量降序(表头排序)", st == 200 and qs == sorted(qs, reverse=True), qs[:4])
+    st, j = c.call("GET", "/api/stock?below_safety=1")
+    check("库存只看不足(过滤)", st == 200 and all(x["below_safety"] == 1 for x in j["data"]["rows"]),
+          [(x["part_code"], x["below_safety"]) for x in j["data"]["rows"]])
 
     print("\n[9] 角色权限")
     c2 = Client()

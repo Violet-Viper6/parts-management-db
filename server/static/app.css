@@ -1042,6 +1042,9 @@ body.panel-on .welcome{
 .t th.srt .ar{display:inline-block; width:9px; margin-left:4px; font-size:9px; line-height:1; color:#d08a34; opacity:0; transition:opacity .15s}
 .t th.srt.on{color:#f0c987}
 .t th.srt.on .ar{opacity:1}
+/* 库存表：低于安全线的行做一层淡黄底 + 左侧警示条，扫一眼就能挑出来 */
+.t tbody tr.low td{background:rgba(255,176,32,.055)}
+.t tbody tr.low td:first-child{box-shadow:inset 2px 0 0 var(--warn)}
 
 /* ---------------- BOM 按父件分组：父件单元格 rowspan 合并 ---------------- */
 .t td.bomp{vertical-align:top; background:rgba(255,255,255,.012)}

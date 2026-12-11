@@ -1,7 +1,7 @@
 -- =====================================================================
 -- 零件管理系统数据库  存储过程与函数脚本  05_procedure.sql
 -- 适用： MySQL 8.0+ / InnoDB / utf8mb4
--- 说明： 把「到货入库」「审核发料」「盘点调整」封进事务存储过程，内部用
+-- 说明： 把「到货入库」「审核发料」「冲销领用」「盘点调整」封进事务存储过程，内部用
 --        SELECT ... FOR UPDATE 锁库存行，并在同一事务写 stock_log。
 --        对应报告 4.7 存储过程与函数、4.8 事务与并发控制、2.5 规则②③④。
 -- 执行： 在 01_schema.sql、04_trigger.sql 之后执行。
@@ -143,6 +143,69 @@ BEGIN
   CLOSE cur;
 
   UPDATE requisition SET status = '已发料', reviewer_id = p_reviewer, review_time = NOW()
+    WHERE id = p_req_id;
+
+  COMMIT;
+END$$
+
+-- ---------------------------------------------------------------
+-- 存储过程：冲销领用（已发料 -> 已冲销，整单全额退回）
+--   p_req_id   领用单
+--   p_operator 冲销操作人（与审核同权 requisition.approve）
+--   规则：只能冲销一次；逐行锁库存加回数量；写「领用退回」反向流水
+-- ---------------------------------------------------------------
+DROP PROCEDURE IF EXISTS sp_reverse_requisition$$
+CREATE PROCEDURE sp_reverse_requisition(
+  IN p_req_id BIGINT UNSIGNED,
+  IN p_operator INT UNSIGNED
+)
+BEGIN
+  DECLARE v_cnt INT DEFAULT 0;
+  DECLARE v_status VARCHAR(10) DEFAULT NULL;
+  DECLARE v_wh INT UNSIGNED DEFAULT NULL;
+  DECLARE v_part INT UNSIGNED DEFAULT NULL;
+  DECLARE v_qty DECIMAL(14,2) DEFAULT 0;
+  DECLARE v_stock DECIMAL(14,2) DEFAULT 0;
+  DECLARE done INT DEFAULT 0;
+  DECLARE cur CURSOR FOR SELECT part_id, quantity FROM req_item WHERE requisition_id = p_req_id;
+  DECLARE CONTINUE HANDLER FOR NOT FOUND SET done = 1;
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;
+
+  START TRANSACTION;
+
+  SELECT COUNT(*) INTO v_cnt FROM requisition WHERE id = p_req_id;
+  IF v_cnt = 0 THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '领用单不存在';
+  END IF;
+
+  SELECT status, warehouse_id INTO v_status, v_wh FROM requisition WHERE id = p_req_id FOR UPDATE;
+  IF v_status = '已冲销' THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '该单据已冲销，不能重复冲销';
+  END IF;
+  IF v_status <> '已发料' THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '只有已发料的单据才能冲销';
+  END IF;
+
+  -- 确保每个明细零件在该仓都有库存行（避免锁不到行）
+  INSERT IGNORE INTO part_stock(warehouse_id, part_id, quantity)
+    SELECT v_wh, ri.part_id, 0 FROM req_item ri WHERE ri.requisition_id = p_req_id;
+
+  OPEN cur;
+  rev_loop: LOOP
+    FETCH cur INTO v_part, v_qty;
+    IF done = 1 THEN
+      LEAVE rev_loop;
+    END IF;
+    SELECT quantity INTO v_stock FROM part_stock
+      WHERE warehouse_id = v_wh AND part_id = v_part FOR UPDATE;
+    UPDATE part_stock SET quantity = v_stock + v_qty
+      WHERE warehouse_id = v_wh AND part_id = v_part;
+    INSERT INTO stock_log(part_id, warehouse_id, change_type, change_qty, before_qty, after_qty, biz_type, biz_id, operator_id)
+      VALUES(v_part, v_wh, '领用退回', v_qty, v_stock, v_stock + v_qty, 'requisition', p_req_id, p_operator);
+  END LOOP;
+  CLOSE cur;
+
+  UPDATE requisition SET status = '已冲销', reverse_by = p_operator, reverse_time = NOW()
     WHERE id = p_req_id;
 
   COMMIT;

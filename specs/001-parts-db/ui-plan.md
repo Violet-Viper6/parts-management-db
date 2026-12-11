@@ -123,19 +123,20 @@
 | 方法与路径 | 权限 | 关键入参 | 说明 |
 | --- | --- | --- | --- |
 | `GET /api/requisitions` | 模块:requisition | — | `{rows:[...]}`，前 10 张；**领料人只能看到自己的单据**（应用层拼 `WHERE`） |
-| `GET /api/requisitions/<id>` | 模块:requisition | — | `{head, items}` |
+| `GET /api/requisitions/<id>` | 模块:requisition | — | `{head, items}`；明细含 `unit`（单位），供页面直接显示 |
 | `POST /api/requisitions` | 写权限:requisition.create | `warehouse_id`、`work_order_no`、`equipment_no`、`items[{part_id,quantity}]` | 单价取零件参考价做**快照**；单号 `RQ+YYYYMMDD+3位`；状态「待审核」 |
 | `POST /api/requisitions/<id>/approve` | 写权限:requisition.approve | — | **调 `sp_issue_requisition`**：逐行校验库存 → 行锁扣减 → 写「领用出库」流水 → 状态「已发料」；任一行不足则整单回滚 |
-| `POST /api/requisitions/<id>/reject` | 写权限:requisition.approve | — | 只允许「待审核」的单据；状态置「已驳回」，**库存不动、不写流水** |
+| `POST /api/requisitions/<id>/reject` | 写权限:requisition.approve | — | 只允许「待审核」的单据；状态置「已驳回」（不记账的作废），**库存不动、不写流水** |
+| `POST /api/requisitions/<id>/reverse` | 写权限:requisition.approve | — | **调 `sp_reverse_requisition`**：只允许「已发料」，逐行行锁把库存加回 → 写「领用退回」流水 → 状态「已冲销」；整单全额、只能冲一次 |
 
-> **状态语义提醒**：这里的「已冲销」实际被当作"驳回"用。`spec.md` 里"已发料只能冲销重开"那条**没有对应入口**（已发料后无法退料）。口径统一待定（见 `docs/文档冲突清单.md` C02 / C11）。
+> **状态语义（已实施）**：「已驳回」= 不记账的作废（待审核阶段驳回）；「已冲销」= 发料后整单退回（库存加回 + 写「领用退回」）。两者不再混用，见 ADR-023。
 
 ### 3.6 库存
 
 | 方法与路径 | 权限 | 关键入参 | 说明 |
 | --- | --- | --- | --- |
-| `GET /api/stock` | 模块:stock | `keyword`、`warehouse_id` | `{rows:[...]}`；库管员被强制只看自己仓；上限 300 |
-| `GET /api/stock/alerts` | 模块:stock | — | 低于安全库存的清单（按缺口倒序，前 50） |
+| `GET /api/stock` | 模块:stock | `keyword`、`warehouse_id`、`below_safety=1`、`sort`、`dir` | `{rows:[...]}` + `X-Total`；`sort` 白名单 `code/name/wh/cat/qty/safety/status`（服务端拼列，不接受任意串）；库管员被强制只看自己仓；上限 300 |
+| `GET /api/stock/alerts` | 模块:stock | — | 低于安全库存的清单（按缺口倒序，前 50）；页面横幅取前 3 条并给「只看不足」入口 |
 | `POST /api/stock/check` | 写权限:stock.check | `warehouse_id`、`part_id`、`new_qty` | **调 `sp_adjust_stock`**：把账面改成实盘数，差额写「盘点调整」流水；新数量不能为负 |
 
 ### 3.7 报表
@@ -143,7 +144,7 @@
 | 方法与路径 | 权限 | 关键入参 | 说明 |
 | --- | --- | --- | --- |
 | `GET /api/reports/stock-value` | 模块:report | — | `{rows, total, max}`，按类别汇总"数量×参考单价" |
-| `GET /api/reports/consumption` | 模块:report | `ym`（默认本月） | `{ym, rows, total, max}`，只统计「已发料」的单据，取 Top 8 |
+| `GET /api/reports/consumption` | 模块:report | `ym`（默认本月） | `{ym, rows, total, max}`；每行含 `part_code、part_name、unit、qty、amount`，只统计「已发料」的单据，取 Top 8 |
 
 ### 3.8 AI（占位，不在排期）
 
@@ -157,7 +158,7 @@
 
 ## 四、写侧硬约束（后端必须守住，前端不要绕）
 
-1. **库存与流水没有直写接口**。所有 `part_stock`、`stock_log` 的变更只能经过三个存储过程：`sp_receive_purchase`（入库）、`sp_issue_requisition`（发料）、`sp_adjust_stock`（盘点）。应用账号对这两张表没有 `UPDATE`/`INSERT` 权限。
+1. **库存与流水没有直写接口**。所有 `part_stock`、`stock_log` 的变更只能经过四个存储过程：`sp_receive_purchase`（入库）、`sp_issue_requisition`（发料）、`sp_reverse_requisition`（冲销退回）、`sp_adjust_stock`（盘点）。应用账号对这两张表没有 `UPDATE`/`INSERT` 权限。
 2. **主数据与单据**走表级 DML，范围限于 `06_grant.sql` 授权的表。
 3. **删除一律"先查引用、再删"**；被引用的主数据只能停用，避免历史单据失去参照。
 4. **金额与数量**：金额两位小数、数量最多三位小数；前端只负责展示格式，计算在后端。
@@ -171,8 +172,8 @@
 | 列表分页 `page/size` | **不做** | 用固定上限 + `X-Total` + "已截断"提示代替 |
 | 采购下单自动带出供应价 | **未实现** | 建单页单价目前取零件参考价；`spec.md` 要求"按 supply 表带出"，尚未实现 |
 | 退供应商（零散件） | **不做** | 已定案改为"整单拒收"（见下一条）；已收部分货后再退几件的场景明确不支持，列为报告局限 |
-| 冲销（发料后退料） | **已定案，待实施** | ADR-023：`sp_reverse_requisition` + 「已驳回」「领用退回」枚举值 + `reverse_by/reverse_time` 两列；整单全额、只能一次 |
-| 整单拒收（到货验收整批退回） | **已定案，待实施** | ADR-023：`purchase_order.status` 追加「已拒收」，前置条件"一行都没收过"，不写库存与流水，加 `reject_reason/rejected_by/rejected_at` 三列 |
+| 冲销（发料后退料） | **已实施** | ADR-023：`sp_reverse_requisition` + 「已驳回」「领用退回」枚举值 + `reverse_by/reverse_time` 两列；整单全额、只能一次 |
+| 整单拒收（到货验收整批退回） | **已实施** | ADR-023：`purchase_order.status` 追加「已拒收」，前置条件"一行都没收过"，不写库存与流水，加 `reject_reason/rejected_by/rejected_at` 三列 |
 | 多层 BOM 展开与缺件计算 | **未实现** | 只支持单层父子关系；缺件计算未做 |
 | 库存预警"长期未动" | **未实现** | 视图 `v_stock_slow` 已有，但没有接口和界面 |
 | 消耗统计按类别 | **未实现** | 当前只按零件×月份 |

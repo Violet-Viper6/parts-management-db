@@ -66,13 +66,14 @@ SELECT
     ri.part_id,
     p.part_code,
     p.part_name,
+    p.unit,
     SUM(ri.quantity) AS qty,
     SUM(ri.amount)   AS amount
 FROM req_item ri
 JOIN requisition r ON r.id = ri.requisition_id
 JOIN part        p ON p.id = ri.part_id
 WHERE r.status = '已发料'
-GROUP BY DATE_FORMAT(r.review_time, '%Y-%m'), ri.part_id, p.part_code, p.part_name;
+GROUP BY DATE_FORMAT(r.review_time, '%Y-%m'), ri.part_id, p.part_code, p.part_name, p.unit;
 
 -- 5) 库存资金分析（按类别汇总数量与金额）——资金占用报表
 CREATE OR REPLACE VIEW v_stock_value AS

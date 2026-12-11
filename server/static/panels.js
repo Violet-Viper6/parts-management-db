@@ -17,7 +17,7 @@ const SORT = {};   // tab -> { key, dir }
 
 function paintSort(tab) {
   const st = SORT[tab] || {};
-  $$('#masterPanes th[data-sort-tab="' + tab + '"]').forEach(th => {
+  $$('th[data-sort-tab="' + tab + '"]').forEach(th => {
     const on = th.dataset.sortKey === st.key;
     th.classList.toggle('on', on);
     const ar = th.querySelector('.ar');
@@ -26,7 +26,7 @@ function paintSort(tab) {
 }
 
 document.addEventListener('click', e => {
-  const th = e.target.closest('#masterPanes th[data-sort-key]');
+  const th = e.target.closest('th[data-sort-key]');
   if (!th) return;
   const tab = th.dataset.sortTab, key = th.dataset.sortKey;
   const st = SORT[tab] || (SORT[tab] = { key: '', dir: 'asc' });
@@ -36,6 +36,7 @@ document.addEventListener('click', e => {
   paintSort(tab);
   if (tab === 'parts') renderParts(OPT || { categories: [] });
   else if (tab === 'supplies') renderSupplies();
+  else if (tab === 'stock') loadStockRows();
 });
 
 
@@ -51,6 +52,9 @@ async function API(path, opt = {}) {
   let j = null;
   try { j = await r.json(); } catch (e) { throw new Error('接口返回异常（HTTP ' + r.status + '）'); }
   if (j.code !== 0) throw new Error(j.msg || '操作失败');
+  // 任何写操作成功后，把下拉选项缓存作废：下一次打开表单/面板会重新拉 /api/options，
+  // 避免"刚加的供应商/零件/仓库在别的页面选不到"（选项缓存跨页面不失效的老问题）
+  if ((cfg.method || 'GET').toUpperCase() !== 'GET') OPT = null;
   // 列表接口会把"总条数"放在 X-Total 响应头里（JSON 主体保持数组不变）
   const d = j.data;
   const tot = r.headers.get('X-Total');
@@ -66,8 +70,8 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g,
 const todayStr = () => new Date().toISOString().slice(0, 10);
 
 const ST_CLASS = {
-  '待审核': 'wait', '已发料': 'ok', '已冲销': 'off',
-  '已下单': 'wait', '部分到货': 'wait', '已到货': 'ok', '已取消': 'off', '草稿': 'off',
+  '待审核': 'wait', '已驳回': 'off', '已发料': 'ok', '已冲销': 'off',
+  '已下单': 'wait', '部分到货': 'wait', '已到货': 'ok', '已取消': 'off', '已拒收': 'off', '草稿': 'off',
   '启用': 'ok', '停用': 'off', '是': 'warn', '否': 'ok'
 };
 const badge = s => '<span class="st ' + (ST_CLASS[s] || 'off') + '">' + esc(s) + '</span>';
@@ -239,15 +243,16 @@ async function loadDashboard() {
 
   $('#dashAlerts').innerHTML = d.alerts.length ? d.alerts.map(r =>
     '<tr><td class="code">' + esc(r.part_code) + '</td><td>' + esc(r.part_name) + '</td>' +
-    '<td class="r">' + num(r.quantity) + '</td><td class="r">' + num(r.safety_stock) + '</td>' +
-    '<td class="r" style="color:#ffb020">−' + num(r.gap) + '</td></tr>'
+    '<td class="r">' + num(r.quantity) + ' ' + esc(r.unit) + '</td>' +
+    '<td class="r">' + num(r.safety_stock) + ' ' + esc(r.unit) + '</td>' +
+    '<td class="r" style="color:#ffb020">−' + num(r.gap) + ' ' + esc(r.unit) + '</td></tr>'
   ).join('') : emptyRow(5, '没有低于安全库存的零件');
 
   const mx = Number(d.top_max) || 1;
   $('#dashTop').innerHTML = d.top.length ? d.top.map(r => {
     const w = Math.max(3, Number(r.qty) / mx * 100);
     return '<li><div class="lbl"><span>' + esc(r.part_name) + '</span>' +
-      '<span>' + num(r.qty) + '</span></div>' +
+      '<span>' + num(r.qty) + ' ' + esc(r.unit) + '</span></div>' +
       '<div class="track"><div class="fill" data-w="' + w.toFixed(1) + '"></div></div></li>';
   }).join('') : '<li class="empty">本月还没有已发料的领用</li>';
 
@@ -296,11 +301,11 @@ async function renderParts(o) {
   ).join('') : emptyRow(9);
 
   const catSel = $('#catParts');
-  if (!catSel.dataset.built) {
-    catSel.innerHTML = '<option value="">全部类别</option>' + o.categories.map(c =>
-      '<option value="' + c.id + '">' + esc((c.level == 2 ? '└ ' : '') + c.cat_name) + '</option>').join('');
-    catSel.dataset.built = '1';
-  }
+  const keepCat = catSel.value;
+  // 每次渲染都按最新类别重建（以前用 dataset.built 只建一次，新增类别后这个筛选下拉不会更新）
+  catSel.innerHTML = '<option value="">全部类别</option>' + o.categories.map(c =>
+    '<option value="' + c.id + '">' + esc((c.level == 2 ? '└ ' : '') + c.cat_name) + '</option>').join('');
+  if (keepCat && Array.prototype.some.call(catSel.options, x => x.value === keepCat)) catSel.value = keepCat;
 }
 
 async function renderWarehouses() {
@@ -573,7 +578,7 @@ async function loadPurchase() {
   }).join('') : emptyRow(6, '还没有采购单，点右上「新建采购单」');
 
   const poSel = [{ v: '', t: '（选择采购单查看明细）' }].concat(
-    orders.filter(x => x.status !== '已取消').map(x => ({ v: x.id, t: x.order_no + ' · ' + x.supplier_name + ' · ' + x.status })));
+    orders.filter(x => x.status !== '已取消' && x.status !== '已拒收').map(x => ({ v: x.id, t: x.order_no + ' · ' + x.supplier_name + ' · ' + x.status })));
   $('#rcvOrder').innerHTML = poSel.map(x => '<option value="' + x.v + '">' + esc(x.t) + '</option>').join('');
 
   const partsWithSupply = await API('/api/supplies');
@@ -670,14 +675,15 @@ async function loadReceive(oid) {
   $('#rcvItems').innerHTML = d.items.map(it => {
     const left = Number(it.quantity) - Number(it.received_qty);
     return '<tr data-part="' + it.part_id + '"><td class="code">' + esc(it.part_code) + '</td>' +
-      '<td>' + esc(it.part_name) + '</td><td class="r">' + num(it.quantity) + '</td>' +
+      '<td>' + esc(it.part_name) + '</td><td class="m">' + esc(it.unit) + '</td>' +
+      '<td class="r">' + num(it.quantity) + '</td>' +
       '<td class="r">' + num(it.received_qty) + '</td>' +
       '<td class="r">' + (left > 0
         ? '<input class="q rcv-qty" type="number" min="0" max="' + left + '" value="' + left + '" style="width:96px;text-align:right">'
         : '<span class="m">已收完</span>') + '</td>' +
       '<td>' + (left > 0 ? '<select class="q rcv-wh" style="width:110px">' +
         wh.map(w => '<option value="' + w.v + '">' + esc(w.t) + '</option>').join('') + '</select>' : '<span class="m">—</span>') + '</td></tr>';
-  }).join('') || emptyRow(6);
+  }).join('') || emptyRow(7);
 }
 
 document.addEventListener('click', async e => {
@@ -714,18 +720,21 @@ async function loadReqDetail(rid) {
   const d = await API('/api/requisitions/' + rid);
   const h = d.head, items = d.items || [];
   const canApprove = hasPerm('requisition.approve') && h.status === '待审核';
+  const canReverse = hasPerm('requisition.approve') && h.status === '已发料';
   $('#reqDetail').innerHTML =
     '<div class="dh"><b>' + esc(h.req_no) + '</b>' + badge(h.status) + '</div>' +
     '<div class="dm">发料仓 ' + esc(h.wh_name) + ' · 申请人 ' + esc(h.requester) +
     ' · 工单 ' + esc(h.work_order_no || '—') + ' · 设备 ' + esc(h.equipment_no || '—') +
     ' · 合计 ' + money(h.total_amount) + '</div>' +
-    '<div class="in"><table class="t"><thead><tr><th>零件</th><th class="r">数量</th><th class="r">单价</th><th class="r">金额</th></tr></thead><tbody>' +
+    '<div class="in"><table class="t"><thead><tr><th>零件</th><th class="r">数量</th><th>单位</th><th class="r">单价</th><th class="r">金额</th></tr></thead><tbody>' +
     (items.length ? items.map(it => '<tr><td><span class="code">' + esc(it.part_code) + '</span> ' + esc(it.part_name) + '</td>' +
-      '<td class="r">' + num(it.quantity) + '</td><td class="r">' + money(it.unit_price) + '</td>' +
-      '<td class="r">' + money(it.amount) + '</td></tr>').join('') : emptyRow(4)) +
+      '<td class="r">' + num(it.quantity) + '</td><td class="m">' + esc(it.unit) + '</td>' +
+      '<td class="r">' + money(it.unit_price) + '</td>' +
+      '<td class="r">' + money(it.amount) + '</td></tr>').join('') : emptyRow(5)) +
     '</tbody></table>' +
     '<div class="dact">' +
     (canApprove ? '<button class="btn pri" id="reqApprove">审核通过 · 发料</button><button class="btn" id="reqReject">驳回</button>' : '') +
+    (canReverse ? '<button class="btn" id="reqReverse">冲销退回</button>' : '') +
     '<span class="note">发料调用 sp_issue_requisition，在同一事务内扣减 part_stock 并写 stock_log</span>' +
     '</div></div>';
 
@@ -736,8 +745,14 @@ async function loadReqDetail(rid) {
     catch (err) { toast(err.message); }
   };
   if (rj) rj.onclick = async () => {
-    if (!await askConfirm({ title: '驳回领用单', text: '确认驳回这张领用单？', note: '单据会变为「已冲销」，库存不发生变化。', okText: '驳回', danger: true })) return;
+    if (!await askConfirm({ title: '驳回领用单', text: '确认驳回这张领用单？', note: '单据会变为「已驳回」（不记账的作废），库存不发生变化。', okText: '驳回', danger: true })) return;
     try { await API('/api/requisitions/' + rid + '/reject', { method: 'POST' }); toast('已驳回'); await loadRequisition(); }
+    catch (err) { toast(err.message); }
+  };
+  const rv = $('#reqReverse');
+  if (rv) rv.onclick = async () => {
+    if (!await askConfirm({ title: '冲销退回', text: '确认整单冲销退回？', note: '库存会按明细数量整单加回，并写一条「领用退回」流水；单据变为「已冲销」，只能冲一次。', okText: '确认冲销', danger: true })) return;
+    try { await API('/api/requisitions/' + rid + '/reverse', { method: 'POST' }); toast('已冲销，库存已加回'); await loadRequisition(); }
     catch (err) { toast(err.message); }
   };
 }
@@ -745,20 +760,46 @@ async function loadReqDetail(rid) {
 /* ==========================================================================
    ⑤ 库存：多仓分布 / 预警 / 盘点
    ========================================================================== */
+let STK_ONLY = false;   // 库存表是否只看"低于安全线"
+
 async function loadStock() {
   await loadOptions();
+  let alerts = [];
   try {
-    const alerts = await API('/api/stock/alerts');
+    alerts = await API('/api/stock/alerts');
     $('#stkChip').textContent = alerts.length + ' 项低于安全线';
-    const top = alerts[0];
-    $('#stkAlert').style.display = top ? 'flex' : 'none';
-    if (top) $('#stkAlertTx').textContent = top.part_code + ' ' + top.part_name + '（' + top.wh_name + '）当前 ' +
-      num(top.quantity) + '，安全线 ' + num(top.safety_stock) + ' → 缺 ' + num(top.gap);
-  } catch (e) { /* 忽略横幅失败 */ }
+  } catch (e) { /* 忽略徽章失败 */ }
+  STK_ONLY = false;
+  renderStockAlert(alerts);
 
   $('#stkWh').innerHTML = '<option value="">全部仓库</option>' +
     OPT.warehouses.map(w => '<option value="' + w.id + '">' + esc(w.wh_name) + '</option>').join('');
   await loadStockRows();
+}
+
+/* 预警横幅：不是只报第一条，而是"总数 + 最严重前 3 条 + 一键只看不足"。
+   多条不足时先看最缺的，再点按钮把表格过滤成预警清单。 */
+function renderStockAlert(alerts) {
+  const box = $('#stkAlert');
+  if (!box) return;
+  const show = alerts.length > 0;
+  box.style.display = show ? 'block' : 'none';
+  if (!show) return;
+  $('#stkAlertTitle').textContent = '共 ' + alerts.length + ' 项低于安全线';
+  $('#stkAlertList').innerHTML = alerts.slice(0, 3).map(a =>
+    '<li><span class="code">' + esc(a.part_code) + '</span> ' + esc(a.part_name) +
+    '（' + esc(a.wh_name) + '）缺 <b style="color:#ffb020">' + num(a.gap) + '</b> ' + esc(a.unit) +
+    '（现 ' + num(a.quantity) + ' / 安全线 ' + num(a.safety_stock) + '）</li>'
+  ).join('') + (alerts.length > 3
+    ? '<li class="m">…还有 ' + (alerts.length - 3) + ' 项，点「只看不足」在表里看全</li>' : '');
+  syncStockOnlyBtn();
+}
+
+function syncStockOnlyBtn() {
+  const b = $('#stkAlertOnly');
+  if (!b) return;
+  b.textContent = STK_ONLY ? '显示全部' : '只看不足';
+  b.classList.toggle('pri', STK_ONLY);
 }
 
 async function loadStockRows() {
@@ -767,16 +808,25 @@ async function loadStockRows() {
   const q = [];
   if (kw) q.push('keyword=' + encodeURIComponent(kw));
   if (wh) q.push('warehouse_id=' + wh);
+  if (STK_ONLY) q.push('below_safety=1');
+  const st = SORT.stock;
+  if (st && st.key) { q.push('sort=' + st.key); q.push('dir=' + st.dir); }
   const d = await API('/api/stock' + (q.length ? '?' + q.join('&') : ''));
   const rows = d.rows || [];
+  const total = d.__total;
+  paintSort('stock');
   $('#stkRows').innerHTML = rows.length ? rows.map(r =>
-    '<tr><td class="code">' + esc(r.part_code) + '</td><td>' + esc(r.part_name) + '</td>' +
+    '<tr' + (r.below_safety == 1 ? ' class="low"' : '') + '><td class="code">' + esc(r.part_code) + '</td>' +
+    '<td>' + esc(r.part_name) + '</td>' +
     '<td class="m">' + esc(r.wh_name) + '</td><td class="m">' + esc(r.cat_name) + '</td>' +
     '<td class="r"><b>' + num(r.quantity) + '</b> ' + esc(r.unit) + '</td>' +
     '<td class="r">' + num(r.safety_stock) + '</td>' +
     '<td>' + (r.below_safety == 1 ? '<span class="st wait">不足</span>' : '<span class="st ok">充足</span>') + '</td></tr>'
-  ).join('') : emptyRow(7);
-  $('#stkCount').textContent = rows.length + ' 条';
+  ).join('') : emptyRow(7, STK_ONLY ? '没有低于安全线的零件' : '没有匹配的库存');
+  $('#stkCount').textContent = (total != null && total > rows.length)
+    ? rows.length + ' 条 / 共 ' + total + ' 条（已截断，请用搜索缩小）'
+    : rows.length + ' 条';
+  syncStockOnlyBtn();
 }
 
 /* ==========================================================================
@@ -806,8 +856,9 @@ async function loadReportCons(ym) {
   const rows = d.rows || [];
   $('#repCons').innerHTML = rows.length ? rows.map(r =>
     '<tr><td class="code">' + esc(r.part_code) + '</td><td>' + esc(r.part_name) + '</td>' +
-    '<td class="r">' + num(r.qty) + '</td><td class="r">' + money(r.amount) + '</td></tr>'
-  ).join('') : emptyRow(4, d.ym + ' 还没有已发料的领用');
+    '<td class="r">' + num(r.qty) + '</td><td class="m">' + esc(r.unit) + '</td>' +
+    '<td class="r">' + money(r.amount) + '</td></tr>'
+  ).join('') : emptyRow(5, d.ym + ' 还没有已发料的领用');
   $('#repConsTotal').textContent = money(d.total);
   $('#repConsYm').textContent = d.ym;
 }
@@ -917,6 +968,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const poNew = $('#poNew'); if (poNew) poNew.onclick = newPurchaseForm;
   const rcvDo = $('#rcvDo'); if (rcvDo) rcvDo.onclick = doReceive;
   const poCancel = $('#poCancel'); if (poCancel) poCancel.onclick = cancelPurchase;
+  const poReject = $('#poReject'); if (poReject) poReject.onclick = rejectPurchase;
 
   // 领用
   const reqNew = $('#reqNew'); if (reqNew) reqNew.onclick = newRequisitionForm;
@@ -930,6 +982,10 @@ document.addEventListener('DOMContentLoaded', () => {
   const kw = $('#stkKw');
   if (kw) kw.addEventListener('keydown', e => { if (e.key === 'Enter') loadStockRows().catch(err => toast(err.message)); });
   const stkBtn = $('#stkQuery'); if (stkBtn) stkBtn.onclick = () => loadStockRows().catch(err => toast(err.message));
+  const stkOnly = $('#stkAlertOnly'); if (stkOnly) stkOnly.onclick = () => {
+    STK_ONLY = !STK_ONLY; syncStockOnlyBtn();
+    loadStockRows().catch(err => toast(err.message));
+  };
   const stkWh = $('#stkWh'); if (stkWh) stkWh.onchange = () => loadStockRows().catch(err => toast(err.message));
   const chk = $('#stkCheck'); if (chk) chk.onclick = stockCheckForm;
 
@@ -1028,6 +1084,20 @@ async function cancelPurchase() {
   if (!await askConfirm({ title: '取消采购单', text: '确认取消这张采购单？', note: '只有「草稿 / 已下单」且尚未到货的单据可以取消。', okText: '取消该单', danger: true })) return;
   try { await API('/api/purchases/' + oid + '/cancel', { method: 'POST' }); toast('已取消'); await loadPanel('purchase'); }
   catch (e) { toast(e.message); }
+}
+
+async function rejectPurchase() {
+  const oid = $('#rcvOrder').value;
+  if (!oid) return toast('先选择一张采购单');
+  openModal('整单拒收',
+    '<div class="form-grid">' + field('拒收原因', input('reject_reason', '', 'text', 'placeholder="如：抽检整批不合格"')) + '</div>' +
+    '<div class="hint-line">整单拒收要求这张单「一行都没收过」。拒收只改单据状态，不写库存、不写流水（货没进库，账面就没发生），之后重新开一张单采购。</div>',
+    async () => {
+      const v = formVals($('#modalBody'));
+      await API('/api/purchases/' + oid + '/reject', { method: 'POST', body: { reject_reason: v.reject_reason } });
+      toast('已整单拒收，库存与流水未变动');
+      await loadPanel('purchase');
+    }, '确认拒收');
 }
 
 /* ---------------- 领用表单 ---------------- */

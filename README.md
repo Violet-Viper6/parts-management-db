@@ -12,7 +12,7 @@
 | 阶段 1 · 规划 | 了解需求、定架构方向、定环境/迁移方案 | ✅ 完成（2026-12-03 定稿） |
 | 阶段 2 · 设计 | 概念 E-R、逻辑模型与规范化、物理设计、建库脚本 | ✅ 完成（实跑验证通过） |
 | 阶段 3 · 数据库对象 | 约束/索引/视图/触发器/存储过程/事务/权限 | ✅ 完成（4.4–4.10，联调通过） |
-| 阶段 4 · 应用最小闭环 | 登录、基础数据、领用发料、采购入库、报表 + 导航内 AI 预留口 / 退出登录 | ✅ 完成（接口 56 项 + 界面 55 项 + 链路 10 项自检全通过） |
+| 阶段 4 · 应用最小闭环 | 登录、基础数据、领用发料、采购入库、报表 + 导航内 AI 预留口 / 退出登录 | ✅ 完成（接口 70 项 + 界面 89 项 + 链路 16 项自检全通过） |
 | 阶段 5 · AI | 自然语言查询、呆滞库存建议 | ❌ **移出排期**（2026-12-10）：属于开发与答辩结束后才考虑的扩展，只保留表结构与只读视图 |
 | 阶段 6 · 测试与交付 | 测试、报告、答辩彩排、迁移演练 | ⬜ 未开始 |
 
@@ -69,7 +69,7 @@
 ## 自检脚本（阶段 4 起）
 
 ```
-.venv\Scripts\python.exe server\tools\smoke_test.py   # 接口链路：56 项
+.venv\Scripts\python.exe server\tools\smoke_test.py   # 接口链路：70 项
 .venv\Scripts\python.exe server\tools\ui_check.py     # 界面渲染：45 项（需 Playwright + 本机 Edge）
 .venv\Scripts\python.exe server\tools\ui_flow.py      # 界面操作链路：建单→发料→新增主数据
 .venv\Scripts\python.exe server\tools\shots.py        # 逐面板截图到 prototype/shots-stage4/

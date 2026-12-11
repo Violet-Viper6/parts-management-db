@@ -135,7 +135,7 @@
 | constraint-audit.md | 30 CHECK 清单 + 6 规则矩阵 | ✅ |
 | schema-validation.md | 两轮实跑记录 | ✅ |
 
-**最终实跑（2026-12-03）**：独立沙盒导入 `exit=0`；`tables=16 / fks=25 / chks=30`；16 张表名与 4.2.1–4.2.16 一致；`requisition.equipment_no` 存在。→ **可复现**。
+**最终实跑（2026-12-10）**：独立沙盒导入 `exit=0`；`tables=16 / fks=27 / chks=30`；16 张表名与 4.2.1–4.2.16 一致；`requisition.equipment_no` 存在。→ **可复现**。
 
 ## 8. 遗留待办（均明确归属阶段，不算缺失）
 
