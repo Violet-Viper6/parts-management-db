@@ -232,7 +232,7 @@
 3. **供应价用"价格记录"而不是"价格版本"**：`supply` 用 `(supplier_id, part_id, effective_date)` 做主键，保证"同一供应商×零件×日期"不重复；同一组合可以有多个不同日期的记录，用来留报价历史。**系统不做"哪条是当前价"的判断**——那需要截止日期和区间校验，这一版没做，取哪条由人决定。早期文档写的"版本化、取最新生效那行"已按 2026-12-10 的决定作废（见 ADR-021）。
 4. **单据状态用 `ENUM`**：`requisition.status ∈ {待审核, 已驳回, 已发料, 已冲销}`（四种：驳回归"不记账的作废"，冲销归"发料后整单退回"，见 ADR-023）；`purchase_order.status ∈ {草稿, 已下单, 部分到货, 已到货, 已取消, 已拒收}`（模板未规定，按"支持部分到货 + 整单拒收"细化）。直观、能防乱填。
 
-> **实施状态（2026-12-10 已实施）**：上面两种枚举与 `领用退回` 已经写进 `db/schema/01_schema.sql`（末尾追加，只改元数据），并新增 `purchase_order.reject_reason/rejected_by/rejected_at` 三列、`requisition.reverse_by/reverse_time` 两列及两个外键；`sp_reverse_requisition` 已建、`04_trigger.sql` 已补 `已驳回`。全量脚本重灌 `exit=0`，冒烟 79 项全过。
+> **实施状态（2026-12-10 已实施）**：上面两种枚举与 `领用退回` 已经写进 `db/schema/01_schema.sql`（末尾追加，只改元数据），并新增 `purchase_order.reject_reason/rejected_by/rejected_at` 三列、`requisition.reverse_by/reverse_time` 两列及两个外键；`sp_reverse_requisition` 已建、`04_trigger.sql` 已补 `已驳回`。全量脚本重灌 `exit=0`，冒烟 83 项全过。
 
 > 若你对以上任一点有不同意见，告诉我，改完再定稿。默认按本方案进入阶段 3。
 

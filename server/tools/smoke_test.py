@@ -238,6 +238,12 @@ def main():
     check("领料人不能审核发料(403)", st == 403, j.get("msg"))
     st, j = c2.call("GET", "/api/requisitions")
     check("领料人只能看自己的单据", st == 200 and j["code"] == 0, j)
+    st, j = c2.call("GET", "/api/stock")
+    rq_wh = {r["warehouse_id"] for r in j["data"]["rows"]}
+    check("领料人可看所有启用仓库存(1、2)", {1, 2} <= rq_wh and 3 not in rq_wh, rq_wh)
+    st, j = c2.call("GET", "/api/warehouses")
+    check("领料人仓库列表不含停用仓", all(w["status"] == 1 for w in j["data"]),
+          [(w["id"], w["status"]) for w in j["data"]])
 
     # 库管员行级范围：只看/只操作自己绑定的仓（种子 keeper2 绑定二号库）
     c4 = Client()
@@ -263,6 +269,16 @@ def main():
     check("库管员向别人仓领料被拒(403)", st == 403, j.get("msg"))
     st, j = c4.call("GET", "/api/requisitions/2")
     check("库管员看别人仓领用单=404", st == 404, j.get("msg"))
+
+    # 停用仓只读：任何角色都不能再操作（种子 3 号库是停用状态）
+    st, j = c.call("POST", "/api/stock/check", {"warehouse_id": 3, "part_id": 1, "new_qty": 1})
+    check("停用仓不能盘点(403)", st == 403, j.get("msg"))
+    st, j = c.call("POST", "/api/purchases", {"supplier_id": sup_id,
+                                              "items": [{"part_id": part_id, "quantity": 1, "unit_price": 1}]})
+    po3_id = j.get("data", {}).get("id")
+    st, j = c.call("POST", "/api/purchases/%d/receive" % po3_id,
+                   {"part_id": part_id, "warehouse_id": 3, "qty": 1})
+    check("停用仓不能入库(403)", st == 403, j.get("msg"))
 
     print("\n[10] 未登录访问")
     c3 = Client()

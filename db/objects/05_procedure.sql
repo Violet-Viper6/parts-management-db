@@ -49,6 +49,7 @@ BEGIN
   DECLARE v_unfinished INT DEFAULT 0;
   DECLARE v_op_wh INT UNSIGNED DEFAULT NULL;
   DECLARE v_op_role VARCHAR(32) DEFAULT NULL;
+  DECLARE v_wh_status TINYINT DEFAULT NULL;
   DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;
 
   IF p_qty <= 0 THEN
@@ -60,6 +61,10 @@ BEGIN
     FROM sys_user u JOIN sys_role rr ON rr.id = u.role_id WHERE u.id = p_operator;
   IF v_op_role = 'keeper' AND (v_op_wh IS NULL OR v_op_wh <> p_warehouse_id) THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '库管员只能操作自己负责的仓库';
+  END IF;
+  SELECT status INTO v_wh_status FROM warehouse WHERE id = p_warehouse_id;
+  IF v_wh_status IS NULL OR v_wh_status <> 1 THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '仓库已停用，只能查看，不能操作';
   END IF;
 
   START TRANSACTION;
@@ -114,6 +119,7 @@ BEGIN
   DECLARE v_stock DECIMAL(14,2) DEFAULT 0;
   DECLARE v_op_wh INT UNSIGNED DEFAULT NULL;
   DECLARE v_op_role VARCHAR(32) DEFAULT NULL;
+  DECLARE v_wh_status TINYINT DEFAULT NULL;
   DECLARE done INT DEFAULT 0;
   DECLARE cur CURSOR FOR SELECT part_id, quantity FROM req_item WHERE requisition_id = p_req_id;
   DECLARE CONTINUE HANDLER FOR NOT FOUND SET done = 1;
@@ -136,6 +142,10 @@ BEGIN
     FROM sys_user u JOIN sys_role rr ON rr.id = u.role_id WHERE u.id = p_reviewer;
   IF v_op_role = 'keeper' AND (v_op_wh IS NULL OR v_op_wh <> v_wh) THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '库管员只能操作自己负责的仓库';
+  END IF;
+  SELECT status INTO v_wh_status FROM warehouse WHERE id = v_wh;
+  IF v_wh_status IS NULL OR v_wh_status <> 1 THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '仓库已停用，只能查看，不能操作';
   END IF;
 
   -- 确保每个明细零件在该仓都有库存行（避免锁不到行）
@@ -186,6 +196,7 @@ BEGIN
   DECLARE v_stock DECIMAL(14,2) DEFAULT 0;
   DECLARE v_op_wh INT UNSIGNED DEFAULT NULL;
   DECLARE v_op_role VARCHAR(32) DEFAULT NULL;
+  DECLARE v_wh_status TINYINT DEFAULT NULL;
   DECLARE done INT DEFAULT 0;
   DECLARE cur CURSOR FOR SELECT part_id, quantity FROM req_item WHERE requisition_id = p_req_id;
   DECLARE CONTINUE HANDLER FOR NOT FOUND SET done = 1;
@@ -211,6 +222,10 @@ BEGIN
     FROM sys_user u JOIN sys_role rr ON rr.id = u.role_id WHERE u.id = p_operator;
   IF v_op_role = 'keeper' AND (v_op_wh IS NULL OR v_op_wh <> v_wh) THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '库管员只能操作自己负责的仓库';
+  END IF;
+  SELECT status INTO v_wh_status FROM warehouse WHERE id = v_wh;
+  IF v_wh_status IS NULL OR v_wh_status <> 1 THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '仓库已停用，只能查看，不能操作';
   END IF;
 
   -- 确保每个明细零件在该仓都有库存行（避免锁不到行）
@@ -253,6 +268,7 @@ BEGIN
   DECLARE v_diff DECIMAL(14,2) DEFAULT 0;
   DECLARE v_op_wh INT UNSIGNED DEFAULT NULL;
   DECLARE v_op_role VARCHAR(32) DEFAULT NULL;
+  DECLARE v_wh_status TINYINT DEFAULT NULL;
   DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;
 
   IF p_new_qty < 0 THEN
@@ -264,6 +280,10 @@ BEGIN
     FROM sys_user u JOIN sys_role rr ON rr.id = u.role_id WHERE u.id = p_operator;
   IF v_op_role = 'keeper' AND (v_op_wh IS NULL OR v_op_wh <> p_warehouse) THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '库管员只能操作自己负责的仓库';
+  END IF;
+  SELECT status INTO v_wh_status FROM warehouse WHERE id = p_warehouse;
+  IF v_wh_status IS NULL OR v_wh_status <> 1 THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '仓库已停用，只能查看，不能操作';
   END IF;
 
   START TRANSACTION;

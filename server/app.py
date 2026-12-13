@@ -125,6 +125,19 @@ def wh_allowed(wh_id):
     return ids is None or (wh_id in ids)
 
 
+def wh_enabled(wh_id):
+    """仓库是否启用。停用仓一律只读：任何角色都不能再入库/盘点/发料/冲销。"""
+    row = db.query_one("SELECT status FROM warehouse WHERE id = %s", (wh_id,))
+    return bool(row and int(row["status"]) == 1)
+
+
+def enabled_read_scope(col):
+    """领料人的库存只读范围：能看到所有启用仓库，看不到停用仓库。"""
+    if session.get("role_code") == "requester":
+        return " AND %s IN (SELECT id FROM warehouse WHERE status = 1)" % col
+    return ""
+
+
 def api_login_required(fn):
     from functools import wraps
 
@@ -269,7 +282,16 @@ def api_dashboard():
     # 库管员只看自己仓；其他人看全公司。下面每一条统计都带同一个范围条件。
     ids = keeper_wh_ids()
     if ids is None:
-        stock_value = db.scalar("SELECT IFNULL(SUM(amount),0) FROM v_stock_value")
+        if session.get("role_code") == "requester":
+            # 领料人看所有启用仓，停用仓不计入
+            stock_value = db.scalar(
+                """SELECT IFNULL(SUM(ps.quantity * p.unit_price),0)
+                   FROM part_stock ps
+                   JOIN part p ON p.id = ps.part_id
+                   JOIN warehouse w ON w.id = ps.warehouse_id
+                   WHERE w.status = 1""")
+        else:
+            stock_value = db.scalar("SELECT IFNULL(SUM(amount),0) FROM v_stock_value")
     else:
         w, a = wh_scope("ps.warehouse_id")
         stock_value = db.scalar(
@@ -278,9 +300,13 @@ def api_dashboard():
                WHERE 1=1""" + w, a, default=0)
 
     w, a = wh_scope("warehouse_id")
+    w += enabled_read_scope("warehouse_id")
     below = db.scalar("SELECT COUNT(*) FROM v_part_stock WHERE below_safety = 1" + w, a, default=0)
 
     w, a = wh_scope("warehouse_id")
+    if session.get("role_code") == "requester":
+        w += " AND requester_id = %s"
+        a.append(session["uid"])
     pending = db.scalar("SELECT COUNT(*) FROM requisition WHERE status = '待审核'" + w, a, default=0)
 
     w, a = wh_scope("warehouse_id", [ym])
@@ -288,6 +314,7 @@ def api_dashboard():
         "SELECT IFNULL(SUM(amount),0) FROM v_consumption_monthly WHERE ym = %s" + w, a, default=0)
 
     w, a = wh_scope("l.warehouse_id")
+    w += enabled_read_scope("l.warehouse_id")
     flow = db.query(
         """SELECT DATE_FORMAT(l.log_time,'%%m-%%d %%H:%%i') AS t,
                   p.part_code, p.part_name, l.change_type,
@@ -298,6 +325,9 @@ def api_dashboard():
            WHERE 1=1""" + w + " ORDER BY l.log_time DESC, l.id DESC LIMIT 6", a)
 
     w, a = wh_scope("r.warehouse_id")
+    if session.get("role_code") == "requester":
+        w += " AND r.requester_id = %s"
+        a.append(session["uid"])
     todo = db.query(
         """SELECT r.req_no, r.work_order_no, r.equipment_no, r.total_amount, r.status,
                   IFNULL(u.real_name,'—') AS requester
@@ -305,6 +335,7 @@ def api_dashboard():
            WHERE r.status = '待审核'""" + w + " ORDER BY r.apply_time LIMIT 4", a)
 
     w, a = wh_scope("warehouse_id")
+    w += enabled_read_scope("warehouse_id")
     alerts = db.query(
         """SELECT part_code, part_name, unit, quantity, safety_stock,
                   (safety_stock - quantity) AS gap
@@ -417,6 +448,8 @@ def api_categories():
 @api_login_required
 def api_warehouses():
     w, a = wh_scope("id")
+    if session.get("role_code") == "requester":
+        w += " AND status = 1"
     return ok(db.query(
         "SELECT id, wh_code, wh_name, address, status FROM warehouse WHERE 1=1" + w +
         " ORDER BY wh_code", a))
@@ -476,6 +509,8 @@ def api_purchase_receive(oid):
         return fail("参数不完整：part_id / warehouse_id / qty")
     if not wh_allowed(wh_id):
         return fail("无权入库到该仓库：库管员只能操作自己负责的仓库", 403)
+    if not wh_enabled(wh_id):
+        return fail("仓库已停用，只能查看，不能入库", 403)
     try:
         db.call_proc("sp_receive_purchase", (oid, part_id, wh_id, qty, session["uid"]))
     except Exception as e:
@@ -604,9 +639,10 @@ def api_stock():
         args.append(wh)
     if only:
         where += " AND below_safety = 1"
-    # 库管员只看自己仓；传了别的仓就是"自己仓 ∩ 别的仓"= 空，不会越权看到数据
+    # 库管员只看自己仓；领料人可看所有启用仓（停用仓不展示）
     scope, args = wh_scope("warehouse_id", args)
     where += scope
+    where += enabled_read_scope("warehouse_id")
 
     sort = (request.args.get("sort") or "").strip()
     order = " ORDER BY part_code, wh_code"
@@ -630,6 +666,7 @@ def api_stock():
 @require_module("stock")
 def api_stock_alerts():
     w, a = wh_scope("warehouse_id")
+    w += enabled_read_scope("warehouse_id")
     return ok(db.query(
         """SELECT part_code, part_name, wh_name, quantity, safety_stock,
                   (safety_stock - quantity) AS gap
@@ -650,6 +687,8 @@ def api_stock_check():
         return fail("参数不完整：warehouse_id / part_id / new_qty")
     if not wh_allowed(wh_id):
         return fail("无权操作该仓库：库管员只能盘点自己负责的仓库", 403)
+    if not wh_enabled(wh_id):
+        return fail("仓库已停用，只能查看，不能盘点", 403)
     try:
         db.call_proc("sp_adjust_stock", (wh_id, part_id, new_qty, session["uid"]))
     except Exception as e:
@@ -1251,7 +1290,7 @@ def api_requisition_create():
     if not wh_allowed(wh_id):
         return fail("无权向该仓库领料：库管员只能操作自己负责的仓库", 403)
     if not db.query_one("SELECT id FROM warehouse WHERE id=%s AND status=1", (wh_id,)):
-        return fail("仓库不存在或已停用")
+        return fail("仓库不存在或已停用，不能建领用单")
 
     seen, rows, total = set(), [], Decimal("0")
     for it in items:
@@ -1322,6 +1361,7 @@ def api_requisition_reject(rid):
 def api_ai_overview():
     enabled = os.getenv("AI_ENABLED", "0") == "1"
     w, a = wh_scope("warehouse_id")
+    w += enabled_read_scope("warehouse_id")
     view = db.query(
         """SELECT part_code, part_name, wh_name, quantity, safety_stock,
                   below_safety, no_move_days
