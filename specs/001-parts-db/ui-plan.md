@@ -68,7 +68,7 @@
 | `POST /api/login` | 无 | `username`、`password` | `user{id,real_name,role_code,role_name,username,warehouse_id,wh_name}` | `sys_user`、`sys_role` |
 | `GET /api/me` | 登录 | — | 当前用户 + `perms`（可见模块）+ `wperms`（写权限）+ `scope` | 同上 |
 | `GET /api/health` | 无 | — | `{mysql, parts}`（库版本、零件数），用于探活 | 无 |
-| `GET /api/options` | 登录 | — | 启用中的零件 / 仓库 / 供应商 / 类别，供表单下拉 | `part`、`warehouse`、`supplier`、`parts_category` |
+| `GET /api/options` | 登录 | — | 启用中的零件 / 仓库 / 供应商 / 类别，供表单下拉；**库管员的仓库下拉只给自己的仓**（含已停用的，便于知道自己归属） | `part`、`warehouse`、`supplier`、`parts_category` |
 
 > `/api/options` 故意只要登录权限：生产领料人也要建领用单，必须能拿到零件和仓库下拉。
 
@@ -76,7 +76,7 @@
 
 | 方法与路径 | 权限 | 关键入参 | 出参 | 依赖 |
 | --- | --- | --- | --- | --- |
-| `GET /api/dashboard/summary` | 模块:dashboard | `ym`（可选，默认本月） | 库存总值、低于安全库存条数、待审核领用数、本月消耗额、最近流水、Top 消耗、月度消耗 | `v_part_stock`、`v_stock_value`、`v_consumption_monthly`、`stock_log`、`requisition` |
+| `GET /api/dashboard/summary` | 模块:dashboard | `ym`（可选，默认本月） | 库存总值、低于安全库存条数、待审核领用数、本月消耗额、最近流水、Top 消耗、月度消耗；**库管员所有数字与清单都限定在自己的仓** | `v_part_stock`、`v_stock_value`、`v_consumption_monthly`、`stock_log`、`requisition` |
 
 ### 3.3 基础数据（master）
 
@@ -89,7 +89,7 @@
 | `GET /api/categories` | 登录 | `sort`、`dir`（可选） | 数组；两级树，二级紧跟其父级返回。`sort ∈ {code,name,sort}`：**只在同级之间排序**——一级排一级的、二级仍紧跟自己的父级，不会把树拉平；不传 `sort` 时按「父级排序号 → 一级 → 组内排序号」成组返回 |
 | `POST /api/categories` | 写权限:master.write | `level`、`parent_id`、编码、名称、`sort_no` | 一级不能有父、二级必须有父 |
 | `PUT/DELETE /api/categories/<id>` | 写权限:master.write | — | 有子类或有零件时拒绝删除 |
-| `GET /api/warehouses` | 登录 | — | 数组 |
+| `GET /api/warehouses` | 登录 | — | 数组；**库管员只返回自己绑定的仓**，其他角色返回全部 |
 | `POST /api/warehouses` | 写权限:master.write | 编码、名称、地址、状态 | — |
 | `PUT/DELETE /api/warehouses/<id>` | 写权限:master.write | — | 被库存/单据引用时拒绝删除 |
 | `GET /api/suppliers` | 模块:master | — | 数组（含联系人、电话、信用等级） |
@@ -122,9 +122,9 @@
 
 | 方法与路径 | 权限 | 关键入参 | 说明 |
 | --- | --- | --- | --- |
-| `GET /api/requisitions` | 模块:requisition | — | `{rows:[...]}`，前 10 张；**领料人只能看到自己的单据**（应用层拼 `WHERE`） |
-| `GET /api/requisitions/<id>` | 模块:requisition | — | `{head, items}`；明细含 `unit`（单位），供页面直接显示 |
-| `POST /api/requisitions` | 写权限:requisition.create | `warehouse_id`、`work_order_no`、`equipment_no`、`items[{part_id,quantity}]` | 单价取零件参考价做**快照**；单号 `RQ+YYYYMMDD+3位`；状态「待审核」 |
+| `GET /api/requisitions` | 模块:requisition | — | `{rows:[...]}`，前 10 张；**领料人只看自己的单据；库管员只看自己仓的单据**（应用层拼 `WHERE`） |
+| `GET /api/requisitions/<id>` | 模块:requisition | — | `{head, items}`；明细含 `unit`（单位）；领料人看别人的单、库管员看别人仓的单都返回 404 |
+| `POST /api/requisitions` | 写权限:requisition.create | `warehouse_id`、`work_order_no`、`equipment_no`、`items[{part_id,quantity}]` | 单价取零件参考价做**快照**；单号 `RQ+YYYYMMDD+3位`；状态「待审核」；库管员只能给自己仓建单（403） |
 | `POST /api/requisitions/<id>/approve` | 写权限:requisition.approve | — | **调 `sp_issue_requisition`**：逐行校验库存 → 行锁扣减 → 写「领用出库」流水 → 状态「已发料」；任一行不足则整单回滚 |
 | `POST /api/requisitions/<id>/reject` | 写权限:requisition.approve | — | 只允许「待审核」的单据；状态置「已驳回」（不记账的作废），**库存不动、不写流水** |
 | `POST /api/requisitions/<id>/reverse` | 写权限:requisition.approve | — | **调 `sp_reverse_requisition`**：只允许「已发料」，逐行行锁把库存加回 → 写「领用退回」流水 → 状态「已冲销」；整单全额、只能冲一次 |
@@ -135,8 +135,8 @@
 
 | 方法与路径 | 权限 | 关键入参 | 说明 |
 | --- | --- | --- | --- |
-| `GET /api/stock` | 模块:stock | `keyword`、`warehouse_id`、`below_safety=1`、`sort`、`dir` | `{rows:[...]}` + `X-Total`；`sort` 白名单 `code/name/wh/cat/qty/safety/status`（服务端拼列，不接受任意串）；库管员被强制只看自己仓；上限 300 |
-| `GET /api/stock/alerts` | 模块:stock | — | 低于安全库存的清单（按缺口倒序，前 50）；页面横幅取前 3 条并给「只看不足」入口 |
+| `GET /api/stock` | 模块:stock | `keyword`、`warehouse_id`、`below_safety=1`、`sort`、`dir` | `{rows:[...]}` + `X-Total`；`sort` 白名单 `code/name/wh/cat/qty/safety/status`（服务端拼列，不接受任意串）；**库管员只能看到自己仓**（传别的仓=空）；上限 300 |
+| `GET /api/stock/alerts` | 模块:stock | — | 低于安全库存的清单（按缺口倒序，前 50）；**库管员只返回自己仓**；页面横幅取前 3 条并给「只看不足」入口 |
 | `POST /api/stock/check` | 写权限:stock.check | `warehouse_id`、`part_id`、`new_qty` | **调 `sp_adjust_stock`**：把账面改成实盘数，差额写「盘点调整」流水；新数量不能为负 |
 
 ### 3.7 报表
@@ -153,6 +153,8 @@
 | `GET /api/ai/overview` | 登录 | 只读：库存全景视图样例 + 调用日志 + 建议列表。**页面已不用它**：界面整页为「（正在开发中......）」大字占位（橙白交错），所有角色一致；接口与只读视图保留，方便将来接入 |
 
 > 用户已明确：**所有涉及 AI 的模块与文档都不在本项目排期内**，属于全部开发与答辩结束后才考虑的扩展。页面现在只显示"开发中"占位，接口保留只为证明"表结构和只读边界已经留好"。
+
+> **行级仓库范围（库管员）**：MySQL 8.0 没有行级权限（RLS），范围由应用层统一拼 `WHERE warehouse_id IN (...)`（`keeper_wh_ids` / `wh_scope` / `wh_allowed`），覆盖库存、预警、盘点、入库、领用列表/详情/创建、仓库列表、下拉、总览与 AI 只读样例；四个库存过程（入库 / 发料 / 冲销 / 盘点）再按操作人角色和仓库做一次校验，绕过接口直接 `CALL` 也会被拒。当前 `sys_user.warehouse_id` 是**单仓绑定**；若要做"一人管多仓"，需新增用户×仓库关联表（待定）。
 
 ---
 

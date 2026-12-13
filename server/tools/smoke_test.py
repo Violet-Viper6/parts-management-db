@@ -239,6 +239,31 @@ def main():
     st, j = c2.call("GET", "/api/requisitions")
     check("领料人只能看自己的单据", st == 200 and j["code"] == 0, j)
 
+    # 库管员行级范围：只看/只操作自己绑定的仓（种子 keeper2 绑定二号库）
+    c4 = Client()
+    st, j = c4.login("keeper2")
+    check("库管员登录", st == 200 and j["code"] == 0, j)
+    st, j = c4.call("GET", "/api/stock")
+    whs = sorted({r["warehouse_id"] for r in j["data"]["rows"]})
+    check("库管员库存只见自己仓(2)", whs == [2], whs)
+    st, j = c4.call("GET", "/api/stock?warehouse_id=1")
+    check("库管员传别的仓返回空", len(j["data"]["rows"]) == 0, j["data"]["rows"])
+    st, j = c4.call("GET", "/api/stock/alerts")
+    check("库管员预警只见自己仓", all(r["wh_name"] == "二号库" for r in j["data"]),
+          [(r["part_code"], r["wh_name"]) for r in j["data"]])
+    st, j = c4.call("GET", "/api/options")
+    check("库管员下拉仓库只有 2", [w["id"] for w in j["data"]["warehouses"]] == [2],
+          [w["id"] for w in j["data"]["warehouses"]])
+    st, j = c4.call("GET", "/api/warehouses")
+    check("库管员仓库列表只有 2", [w["id"] for w in j["data"]] == [2], j["data"])
+    st, j = c4.call("POST", "/api/stock/check", {"warehouse_id": 1, "part_id": 6, "new_qty": 5})
+    check("库管员盘点别人仓被拒(403)", st == 403, j.get("msg"))
+    st, j = c4.call("POST", "/api/requisitions", {"warehouse_id": 1,
+                                                  "items": [{"part_id": 6, "quantity": 1}]})
+    check("库管员向别人仓领料被拒(403)", st == 403, j.get("msg"))
+    st, j = c4.call("GET", "/api/requisitions/2")
+    check("库管员看别人仓领用单=404", st == 404, j.get("msg"))
+
     print("\n[10] 未登录访问")
     c3 = Client()
     st, j = c3.call("GET", "/api/parts")

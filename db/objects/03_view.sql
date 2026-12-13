@@ -63,6 +63,7 @@ JOIN warehouse w ON w.id = ps.warehouse_id;
 CREATE OR REPLACE VIEW v_consumption_monthly AS
 SELECT
     DATE_FORMAT(r.review_time, '%Y-%m') AS ym,
+    r.warehouse_id,
     ri.part_id,
     p.part_code,
     p.part_name,
@@ -73,7 +74,8 @@ FROM req_item ri
 JOIN requisition r ON r.id = ri.requisition_id
 JOIN part        p ON p.id = ri.part_id
 WHERE r.status = '已发料'
-GROUP BY DATE_FORMAT(r.review_time, '%Y-%m'), ri.part_id, p.part_code, p.part_name, p.unit;
+GROUP BY DATE_FORMAT(r.review_time, '%Y-%m'), r.warehouse_id, ri.part_id,
+         p.part_code, p.part_name, p.unit;
 
 -- 5) 库存资金分析（按类别汇总数量与金额）——资金占用报表
 CREATE OR REPLACE VIEW v_stock_value AS
@@ -94,6 +96,7 @@ SELECT
     p.part_name,
     c.cat_name,
     w.wh_name,
+    ps.warehouse_id,
     ps.quantity,
     p.safety_stock,
     CASE WHEN ps.quantity < p.safety_stock THEN '是' ELSE '否' END AS below_safety,
