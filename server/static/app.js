@@ -151,23 +151,7 @@ discHit.addEventListener('click', e => {
 });
 icoWrap.appendChild(discHit);
 
-/* ---- 面板底注：统一在脚本里插入，避免 6 个面板各写一遍 ---- */
-const FOOT_SRC = {
-  dashboard:   '数据来源 v_stock_value / v_part_stock / requisition',
-  master:      '数据来源 part / warehouse / parts_category / supplier / supply / bom',
-  purchase:    '数据来源 purchase_order / purchase_item / supply',
-  requisition: '数据来源 requisition / req_item，发料调用 sp_issue_requisition',
-  stock:       '数据来源 v_part_stock，盘点调用 sp_adjust_stock',
-  report:      '数据来源 v_stock_value / v_consumption_monthly',
-  ai:          '数据来源 ai_request_log / ai_suggestion / v_ai_stock_overview（只读）',
-};
-document.querySelectorAll('.panel').forEach(p => {
-  const f = document.createElement('div');
-  f.className = 'panel-foot';
-  f.innerHTML = '<span>MYSQL 8.0.36 · INNODB · UTF8MB4</span><span>' +
-                (FOOT_SRC[p.dataset.k] || '') + '</span>';
-  p.appendChild(f);
-});
+/* 面板底注已按用户要求去掉（不再显示数据库版本与表/视图来源） */
 
 /* ==========================================================================
    2. 布局：圆心 = 右上角往内 (72, 72)
@@ -408,8 +392,7 @@ function renderWelcome() {
   document.getElementById('wlRole').innerHTML =
     '<span class="tag">角色 <b>' + ROLE.zh + '</b></span>' +
     '<span class="tag">数据范围 <b>' + ROLE.scope + '</b></span>' +
-    '<span class="tag">可用模块 <b>' + ROLE.allow.length + ' / ' + MODULES.length + '</b></span>' +
-    '<span class="note">' + ROLE.en + ' · 权限来自 sys_role / sys_user</span>';
+    '<span class="tag">可用模块 <b>' + ROLE.allow.length + ' / ' + MODULES.length + '</b></span>';
 
   const list = document.getElementById('wlPermList');
   list.innerHTML = MODULES.map(n => {
@@ -417,15 +400,13 @@ function renderWelcome() {
     return '<div class="perm-row' + (ok ? '' : ' no') + '">' +
              '<span class="bar"></span>' +
              '<span class="nm">' + n.zh + '</span>' +
-             '<span class="en">' + n.en + '</span>' +
              '<span class="st ' + (ok ? 'ok' : 'no') + '">' + (ok ? '可访问' : '受限') + '</span>' +
            '</div>';
   }).join('');
 
   document.getElementById('wlPermFoot').innerHTML =
-    'MENU 里另有「AI 助手」（选做，只读样例，本期仅留接口）与「退出登录」。<br>' +
-    '受限模块带锁定标记，点击会提示权限不足；真正的拦截发生在接口层与数据库 GRANT，' +
-    '前端隐藏不作为安全手段。';
+    'MENU 里另有「AI 助手」（建设中，不在本期范围）与「退出登录」。<br>' +
+    '受限模块带锁定标记，点击会提示权限不足；真正的拦截在后台完成。';
 }
 
 /* ==========================================================================

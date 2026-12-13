@@ -37,6 +37,7 @@ document.addEventListener('click', e => {
   if (tab === 'parts') renderParts(OPT || { categories: [] });
   else if (tab === 'supplies') renderSupplies();
   else if (tab === 'stock') loadStockRows();
+  else if (tab === 'categories') renderCategories(OPT || { categories: [] });
 });
 
 
@@ -322,8 +323,12 @@ async function renderWarehouses() {
 }
 
 async function renderCategories(o) {
-  const rows = await API('/api/categories');
+  const q = [];
+  const st = SORT.categories;
+  if (st && st.key) { q.push('sort=' + st.key); q.push('dir=' + st.dir); }
+  const rows = await API('/api/categories' + (q.length ? '?' + q.join('&') : ''));
   $('#cntCat').textContent = rows.length;
+  paintSort('categories');
   const nm = id => (rows.find(c => c.id == id) || {}).cat_name || '—';
   $('#rowsCat').innerHTML = rows.length ? rows.map(c =>
     '<tr><td class="code">' + esc(c.cat_code) + '</td>' +
@@ -735,7 +740,7 @@ async function loadReqDetail(rid) {
     '<div class="dact">' +
     (canApprove ? '<button class="btn pri" id="reqApprove">审核通过 · 发料</button><button class="btn" id="reqReject">驳回</button>' : '') +
     (canReverse ? '<button class="btn" id="reqReverse">冲销退回</button>' : '') +
-    '<span class="note">发料调用 sp_issue_requisition，在同一事务内扣减 part_stock 并写 stock_log</span>' +
+    '<span class="note">发料后库存立即扣减并留流水；单据不可再改，需要退回请用「冲销退回」</span>' +
     '</div></div>';
 
   const ap = $('#reqApprove'), rj = $('#reqReject');
@@ -864,46 +869,18 @@ async function loadReportCons(ym) {
 }
 
 /* ==========================================================================
-   ⑦ AI 助手（选做 · 预留）：只读展示，不接大模型
+   ⑦ AI 助手（选做 · 预留）：按需求整页改成"开发中"占位，所有角色一致
+   - /api/ai/overview 接口保留不动（表结构与只读边界仍在），将来真接入时再改这里
    ========================================================================== */
-function sugText(s) {
-  try {
-    const o = typeof s === 'string' ? JSON.parse(s) : s;
-    if (o && typeof o === 'object') {
-      return [o.reason, o.suggest].filter(Boolean).join(' · ') || JSON.stringify(o);
-    }
-    return String(o);
-  } catch (e) {
-    return String(s || '').slice(0, 60);
-  }
-}
+const AI_WIP_TEXT = '（正在开发中......）';
 
 async function loadAI() {
-  const d = await API('/api/ai/overview');
-  $('#aiChip').textContent = d.enabled ? '已启用' : '未启用（仅预留）';
-  const v = d.view || [];
-  $('#aiViewCount').textContent = v.length + ' 行';
-  $('#aiViewRows').innerHTML = v.length ? v.map(r =>
-    '<tr><td class="code">' + esc(r.part_code) + '</td><td>' + esc(r.part_name) + '</td>' +
-    '<td class="m">' + esc(r.wh_name) + '</td><td class="r">' + num(r.quantity) + '</td>' +
-    '<td class="r">' + num(r.safety_stock) + '</td>' +
-    '<td>' + (r.below_safety === '是' ? '<span class="st wait">是</span>' : '<span class="st ok">否</span>') + '</td>' +
-    '<td class="r">' + (r.no_move_days == null ? '—' : num(r.no_move_days) + ' 天') + '</td></tr>'
-  ).join('') : emptyRow(7);
-
-  const logs = d.logs || [];
-  $('#aiLogRows').innerHTML = logs.length ? logs.map(r =>
-    '<tr><td class="m">' + esc(r.scene_code) + '</td><td>' + esc((r.question || '').slice(0, 22)) + '</td>' +
-    '<td class="r">' + (r.elapsed_ms == null ? '—' : num(r.elapsed_ms) + ' ms') + '</td>' +
-    '<td class="r">' + num(r.token_in) + '/' + num(r.token_out) + '</td></tr>'
-  ).join('') : emptyRow(4, '还没有 AI 调用记录');
-
-  const sugs = d.suggestions || [];
-  $('#aiSugRows').innerHTML = sugs.length ? sugs.map(r =>
-    '<tr><td class="m">' + esc(r.suggest_type || '—') + '</td><td>' + esc(sugText(r.content)) + '</td>' +
-    '<td class="r">' + (r.confidence == null ? '—' : Number(r.confidence).toFixed(2)) + '</td>' +
-    '<td>' + badge(r.review_status) + '</td></tr>'
-  ).join('') : emptyRow(4, '还没有 AI 建议');
+  const chip = $('#aiChip');
+  if (chip) chip.textContent = '开发中';
+  const box = $('#aiWipText');
+  if (!box) return;
+  // 逐字拆 span，CSS 用 nth-child(odd/even) 做橙白交替 + 上下交错
+  box.innerHTML = AI_WIP_TEXT.split('').map(ch => '<span>' + esc(ch) + '</span>').join('');
 }
 
 /* ==========================================================================
@@ -1135,7 +1112,7 @@ async function stockCheckForm() {
     field('仓库 *', '<select class="q" name="warehouse_id">' + wh + '</select>') +
     field('零件 *', '<select class="q" name="part_id">' + pt + '</select>') +
     field('实盘数量 *', input('new_qty', 0, 'number', 'step="0.01" min="0"')) +
-    '</div><div class="hint-line">提交后调用 sp_adjust_stock：同一事务内改 part_stock 并写一条「盘点调整」流水，差异为正负都会留痕。</div>',
+    '</div><div class="hint-line">提交后账面数量改为实盘数，差额会写入一条「盘点调整」流水；差异为正为负都留痕。</div>',
     async () => {
       const v = formVals($('#modalBody'));
       await API('/api/stock/check', { method: 'POST', body: v });

@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8" />
@@ -28,15 +28,14 @@
     </ul>
     <div class="main">
       <h2>仪表盘</h2>
-      <div class="sub">业务页面占位 · 阶段 4 按 ui-plan.md 接入真实数据</div>
+      <div class="sub">库存与单据一览</div>
       <div class="cards">
-        <div class="stat-card"><div class="k">库存总值</div><div class="v">—</div><div class="n">来自视图 v_stock_value</div></div>
-        <div class="stat-card"><div class="k">低于安全库存</div><div class="v">—</div><div class="n">来自视图 v_part_stock</div></div>
-        <div class="stat-card"><div class="k">待审核领用</div><div class="v">—</div><div class="n">来自 requisition 表</div></div>
+        <div class="stat-card"><div class="k">库存总值</div><div class="v">—</div><div class="n">按当前库存与参考单价估算</div></div>
+        <div class="stat-card"><div class="k">低于安全库存</div><div class="v">—</div><div class="n">低于安全线的仓库记录数</div></div>
+        <div class="stat-card"><div class="k">待审核领用</div><div class="v">—</div><div class="n">等待审核的领用单</div></div>
       </div>
       <div class="placeholder">
-        这里只放结构占位，没有编任何数据。<br>
-        阶段 4 会把库存查询、领用发料、采购入库等页面按数据库视图 / 存储过程接上。
+        库存、领用、采购数据将在这里汇总展示。
       </div>
     </div>
   </div>
@@ -74,7 +73,7 @@
     </form>
   </div>
 
-  <div class="gate-foot">PARTS DB · MySQL 8.0 / Flask / 原生 JS</div>
+  <div class="gate-foot">零件管理系统 · 课程设计</div>
 </section>
 
 <!-- ② 橙色擦除层（擦入 + 擦出共用） -->

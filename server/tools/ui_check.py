@@ -257,10 +257,14 @@ def main():
 
         pg.goto(BASE + "/?demo=panel:ai&noanim=1", wait_until="networkidle"); pg.wait_for_timeout(900)
         chk("AI 面板可见", pg.is_visible(".panel[data-k=ai]"))
-        chk("AI 只读视图有行", pg.locator("#aiViewRows tr").count() >= 1, pg.locator("#aiViewRows tr").count())
-        chk("AI 调用日志有行", pg.locator("#aiLogRows tr").count() >= 1)
-        chk("AI 建议有行", pg.locator("#aiSugRows tr").count() >= 1)
-        chk("AI 面板标注「未启用」", "未启用" in pg.inner_text("#aiChip"), pg.inner_text("#aiChip"))
+        wip = pg.eval_on_selector("#aiWipText", "e => e.textContent")
+        chk("AI 占位文案存在", "正在开发中" in wip, wip)
+        chk("AI 徽章显示「开发中」", "开发中" in pg.inner_text("#aiChip"), pg.inner_text("#aiChip"))
+        ai_fs = pg.eval_on_selector("#aiWipText span", "e => parseFloat(getComputedStyle(e).fontSize)")
+        chk("AI 占位是大字(>=30px)", ai_fs >= 30, ai_fs)
+        ai_colors = pg.eval_on_selector_all("#aiWipText span",
+                                            "els => Array.from(new Set(els.map(e => getComputedStyle(e).color)))")
+        chk("AI 占位橙白交替(两种颜色)", len(ai_colors) == 2, ai_colors)
 
         print("\n[11] 无脚本异常")
         chk("页面无 JS 报错", len(errs) == 0, errs)

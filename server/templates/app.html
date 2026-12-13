@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>零件管理系统 · 业务台</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="{{ url_for('static', filename='app.css', v='19') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='app.css', v='24') }}">
 </head>
 <body>
 
@@ -54,7 +54,7 @@
     <div class="ph">
       <div>
         <h2>总览</h2>
-        <div class="ph-sub">DASHBOARD · 库存与单据实时概况</div>
+        <div class="ph-sub">库存与单据实时概况</div>
       </div>
       <div class="ph-act">
         <span class="chip" id="dashYm">—</span>
@@ -66,9 +66,9 @@
 
         <!-- 主视觉：库存总值（点阵数字） -->
         <div class="db-hero">
-          <div class="db-eyebrow">库存总值 / STOCK VALUE</div>
+          <div class="db-eyebrow">库存总值</div>
           <div class="dn dn-hero" id="dnStockValue" aria-label="0"></div>
-          <div class="db-hero-note">v_stock_value 汇总 · 更新于 <b id="dbUpdated">—</b> · 期间 <b id="dbPeriod">—</b></div>
+          <div class="db-hero-note">更新于 <b id="dbUpdated">—</b> · 期间 <b id="dbPeriod">—</b></div>
           
         </div>
 
@@ -82,25 +82,25 @@
         <div class="db-mini db-mini--blue">
           <div class="db-eyebrow">待审核领用</div>
           <div class="dn" id="dnPending" aria-label="0"></div>
-          <div class="db-mini-note">requisition · 待审核</div>
+          <div class="db-mini-note">待审核</div>
         </div>
 
         <!-- 本月消耗 -->
         <div class="db-cost">
-          <div class="db-eyebrow">本月消耗 / MONTH COST · <span id="dbCostYm">—</span></div>
+          <div class="db-eyebrow">本月消耗 · <span id="dbCostYm">—</span></div>
           <div class="dn" id="dnCost" aria-label="0"></div>
-          <div class="db-mini-note">v_consumption_monthly · 已发料口径</div>
+          <div class="db-mini-note">已发料口径</div>
         </div>
 
         <!-- 点阵条：本月消耗 Top -->
         <div class="db-card db-chart">
-          <h3>本月消耗 Top <small>细线 + 圆点 · v_consumption_monthly</small></h3>
+          <h3>本月消耗 Top</h3>
           <ul class="db-bars" id="dashTop"></ul>
         </div>
 
         <!-- 最近流水 -->
         <div class="db-card db-flow">
-          <h3>最近库存流水 <small>stock_log · 最新 6 条</small></h3>
+          <h3>最近库存流水 <small>最新 6 条</small></h3>
           <div class="in">
             <table class="t">
               <thead><tr><th>时间</th><th>零件</th><th>类型</th><th class="r">变动</th><th class="r">结存</th><th>操作人</th></tr></thead>
@@ -111,13 +111,13 @@
 
         <!-- 待办 -->
         <div class="db-card db-todo">
-          <h3>待办 <small>requisition · 待审核</small></h3>
+          <h3>待办 <small>待审核</small></h3>
           <div class="in"><ul class="todo" id="dashTodo"></ul></div>
         </div>
 
         <!-- 预警 -->
         <div class="db-card db-alerts">
-          <h3>库存预警 <small>v_part_stock · below_safety = 1</small></h3>
+          <h3>库存预警 <small>低于安全线</small></h3>
           <div class="in">
             <table class="t">
               <thead><tr><th>零件</th><th>名称</th><th class="r">当前</th><th class="r">安全线</th><th class="r">缺口</th></tr></thead>
@@ -135,10 +135,10 @@
     <div class="ph">
       <div>
         <h2>基础数据</h2>
-        <div class="ph-sub">MASTER DATA · 仓库 / 类别 / 零件 / 供应商 / 供应价 / BOM</div>
+        <div class="ph-sub">仓库 / 类别 / 零件 / 供应商 / 供应价 / BOM</div>
       </div>
       <div class="ph-act">
-        <span class="chip" id="masterChip">part / warehouse / supplier</span>
+        <span class="chip" id="masterChip">6 类主数据</span>
       </div>
     </div>
     <div class="pb grow">
@@ -165,7 +165,7 @@
           <!-- 零件 -->
           <section class="seg-pane" data-pane="parts">
             <div class="card">
-              <h3>零件主数据 <small>part · <span id="cntParts">—</span></small></h3>
+              <h3>零件主数据 <small>共 <span id="cntParts">—</span> 条</small></h3>
               <div class="toolbar" style="padding:0 10px 8px">
                 <input class="q" id="kwParts" placeholder="按编码 / 名称搜索，回车" style="width:230px">
                 <select class="q" id="catParts" style="width:150px"></select>
@@ -194,7 +194,7 @@
           <!-- 仓库 -->
           <section class="seg-pane" data-pane="warehouses">
             <div class="card">
-              <h3>仓库 <small>warehouse · 共 <span id="cntWh">—</span> 条</small></h3>
+              <h3>仓库 <small>共 <span id="cntWh">—</span> 条</small></h3>
               <div class="toolbar" style="padding:0 10px 8px">
                 <span class="sp"></span>
                 <button class="btn pri" id="addWh" data-act="add" data-tab="warehouses">新增仓库</button>
@@ -211,14 +211,20 @@
           <!-- 类别 -->
           <section class="seg-pane" data-pane="categories">
             <div class="card">
-              <h3>零件类别 <small>parts_category · 两级树 · 共 <span id="cntCat">—</span> 条</small></h3>
+              <h3>零件类别 <small>两级树 · 共 <span id="cntCat">—</span> 条</small></h3>
               <div class="toolbar" style="padding:0 10px 8px">
                 <span class="sp"></span>
                 <button class="btn pri" id="addCat" data-act="add" data-tab="categories">新增类别</button>
               </div>
               <div class="in">
                 <table class="t">
-                  <thead><tr><th>类别编码</th><th>类别名称</th><th>层级</th><th>上级类别</th><th class="r">排序</th><th>操作</th></tr></thead>
+                  <thead><tr>
+                    <th class="srt" data-sort-tab="categories" data-sort-key="code">类别编码<span class="ar"></span></th>
+                    <th class="srt" data-sort-tab="categories" data-sort-key="name">类别名称<span class="ar"></span></th>
+                    <th>层级</th><th>上级类别</th>
+                    <th class="r srt" data-sort-tab="categories" data-sort-key="sort">排序<span class="ar"></span></th>
+                    <th>操作</th>
+                  </tr></thead>
                   <tbody id="rowsCat"></tbody>
                 </table>
               </div>
@@ -228,7 +234,7 @@
           <!-- 供应商 -->
           <section class="seg-pane" data-pane="suppliers">
             <div class="card">
-              <h3>供应商 <small>supplier · 共 <span id="cntSup">—</span> 家</small></h3>
+              <h3>供应商 <small>共 <span id="cntSup">—</span> 家</small></h3>
               <div class="toolbar" style="padding:0 10px 8px">
                 <span class="sp"></span>
                 <button class="btn pri" id="addSup" data-act="add" data-tab="suppliers">新增供应商</button>
@@ -245,7 +251,7 @@
           <!-- 供应价 -->
           <section class="seg-pane" data-pane="supplies">
             <div class="card">
-              <h3>供应价 <small>supply · 价格记录 · <span id="cntPrice">—</span></small></h3>
+              <h3>供应价 <small>价格记录 · <span id="cntPrice">—</span></small></h3>
               <div class="toolbar" style="padding:0 10px 8px">
                 <input class="q" id="kwSup" placeholder="按零件编码 / 名称 / 供应商搜索，回车" style="width:270px">
                 <span class="tip">同一零件可有多家供应商、多条价格记录；取哪条由人工判断</span>
@@ -272,7 +278,7 @@
           <!-- BOM -->
           <section class="seg-pane" data-pane="bom">
             <div class="card">
-              <h3>物料清单 BOM <small>bom · 父件/子件 · 共 <span id="cntBom">—</span> 行</small></h3>
+              <h3>物料清单 BOM <small>父件/子件 · 共 <span id="cntBom">—</span> 行</small></h3>
               <div class="toolbar" style="padding:0 10px 8px">
                 <span class="tip">新增时会做循环检测：子件展开若走回父件，会被拒绝</span>
                 <span class="sp"></span>
@@ -297,7 +303,7 @@
     <div class="ph">
       <div>
         <h2>采购</h2>
-        <div class="ph-sub">PURCHASE · 比价 / 下单 / 到货入库</div>
+        <div class="ph-sub">比价 / 下单 / 到货入库</div>
       </div>
       <div class="ph-act">
         <span class="chip hot" id="poChip">—</span>
@@ -307,7 +313,7 @@
     <div class="pb">
       <div class="cols">
         <div class="card">
-          <h3>采购单 <small>purchase_order · 点一行查看明细</small></h3>
+          <h3>采购单 <small>点一行查看明细</small></h3>
           <div class="in">
             <table class="t">
               <thead><tr><th>单号</th><th>供应商</th><th class="r">金额</th><th class="r">已收/订购</th><th>下单日</th><th>状态</th></tr></thead>
@@ -316,7 +322,7 @@
           </div>
         </div>
         <div class="card">
-          <h3>比价 <small>supply · v_supply_latest</small></h3>
+          <h3>比价</h3>
           <div style="padding:12px 14px 0">
             <div class="combo" id="cmpCombo">
               <input class="q" id="cmpKw" placeholder="输入编码 / 名称筛选零件" autocomplete="off">
@@ -328,7 +334,7 @@
       </div>
 
       <div class="card" style="margin-top:16px">
-        <h3>到货入库 <small>sp_receive_purchase · 一个事务内改库存 + 写流水</small></h3>
+        <h3>到货入库 <small>按实收数量入库，库存与流水一起更新</small></h3>
         <div class="toolbar" style="padding:10px 14px 0">
           <select class="q" id="rcvOrder" style="min-width:340px"></select>
           <button class="btn" id="rcvDo">确认入库 · 写流水</button>
@@ -351,7 +357,7 @@
     <div class="ph">
       <div>
         <h2>领用</h2>
-        <div class="ph-sub">REQUISITION · 申请 / 审核 / 发料扣账</div>
+        <div class="ph-sub">申请 / 审核 / 发料扣账</div>
       </div>
       <div class="ph-act">
         <span class="chip hot" id="reqChip">—</span>
@@ -361,7 +367,7 @@
     <div class="pb grow">
       <div class="cols">
         <div class="card">
-          <h3>领用单 <small>requisition · 点一行看明细</small></h3>
+          <h3>领用单 <small>点一行看明细</small></h3>
           <div class="in">
             <table class="t">
               <thead><tr><th>单号</th><th>工单/设备</th><th>申请人</th><th class="r">金额</th><th>申请时间</th><th>状态</th></tr></thead>
@@ -370,7 +376,7 @@
           </div>
         </div>
         <div class="card">
-          <h3>明细 <small>req_item</small></h3>
+          <h3>明细</h3>
           <div id="reqDetail"></div>
         </div>
       </div>
@@ -382,7 +388,7 @@
     <div class="ph">
       <div>
         <h2>库存</h2>
-        <div class="ph-sub">STOCK · 多仓分布 / 预警 / 盘点</div>
+        <div class="ph-sub">多仓分布 / 预警 / 盘点</div>
       </div>
       <div class="ph-act">
         <span class="chip hot" id="stkChip">—</span>
@@ -403,7 +409,7 @@
         </div>
       </div>
       <div class="card">
-        <h3>多仓库存分布 <small>v_part_stock · <span id="stkCount">—</span></small></h3>
+        <h3>多仓库存分布 <small><span id="stkCount">—</span></small></h3>
         <div class="toolbar" style="padding:10px 14px 0">
           <input class="q" id="stkKw" placeholder="按零件编码 / 名称搜索，回车" style="width:260px">
           <select class="q" id="stkWh" style="width:150px"></select>
@@ -432,7 +438,7 @@
     <div class="ph">
       <div>
         <h2>报表</h2>
-        <div class="ph-sub">REPORT · 消耗统计 / 库存资金占用</div>
+        <div class="ph-sub">消耗统计 / 库存资金占用</div>
       </div>
       <div class="ph-act">
         <input class="q" id="repYm" type="month" style="width:140px">
@@ -442,11 +448,11 @@
     <div class="pb grow">
       <div class="cols even">
         <div class="card">
-          <h3>按类别库存金额 <small>v_stock_value · 合计 <span id="repValueTotal">—</span></small></h3>
+          <h3>按类别库存金额 <small>合计 <span id="repValueTotal">—</span></small></h3>
           <ul class="bars" id="repValue"></ul>
         </div>
         <div class="card">
-          <h3>月度消耗 Top <small>v_consumption_monthly · <span id="repConsYm">—</span> · 合计 <span id="repConsTotal">—</span></small></h3>
+          <h3>月度消耗 Top <small><span id="repConsYm">—</span> · 合计 <span id="repConsTotal">—</span></small></h3>
           <div class="in">
             <table class="t">
               <thead><tr><th>零件</th><th>名称</th><th class="r">消耗量</th><th>单位</th><th class="r">金额</th></tr></thead>
@@ -463,49 +469,14 @@
     <div class="ph">
       <div>
         <h2>AI 助手</h2>
-        <div class="ph-sub">AI ASSISTANT · 选做模块 · 只读，本期仅预留接口</div>
+        <div class="ph-sub">建设中</div>
       </div>
       <div class="ph-act">
-        <span class="chip" id="aiChip">未启用</span>
-        <span class="chip">只读账号 ai_readonly</span>
+        <span class="chip" id="aiChip">开发中</span>
       </div>
     </div>
-    <div class="pb grow">
-      <div class="card" style="flex:none">
-        <div class="ai-head">
-          <div class="ai-badge">RESERVED</div>
-          <div class="ai-txt">
-            <b>自然语言查询（NL2SQL）· 预留入口</b>
-            <span>接口 <code>/api/ai/overview</code> 已留好；开关未打开时只展示只读样例数据。
-              AI 账号 <code>ai_readonly</code> 只能查询视图 <code>v_ai_stock_overview</code>，物理上改不了任何业务表；
-              建议结果的采纳/驳回走 <code>ai_suggestion.review_status</code>。</span>
-          </div>
-        </div>
-      </div>
-      <div class="cols even" style="margin-top:11px">
-        <div class="card">
-          <h3>只读视图样例 <small>v_ai_stock_overview · <span id="aiViewCount">—</span></small></h3>
-          <div class="in">
-            <table class="t">
-              <thead><tr><th>零件</th><th>名称</th><th>仓库</th><th class="r">数量</th><th class="r">安全库存</th><th>低于安全线</th><th class="r">无动碰</th></tr></thead>
-              <tbody id="aiViewRows"></tbody>
-            </table>
-          </div>
-        </div>
-        <div class="card">
-          <h3>AI 调用日志 / 建议 <small>ai_request_log · ai_suggestion</small></h3>
-          <div class="in">
-            <table class="t">
-              <thead><tr><th>场景</th><th>提问</th><th class="r">耗时</th><th class="r">Token</th></tr></thead>
-              <tbody id="aiLogRows"></tbody>
-            </table>
-            <table class="t" style="margin-top:10px">
-              <thead><tr><th>建议类型</th><th>内容</th><th class="r">置信度</th><th>状态</th></tr></thead>
-              <tbody id="aiSugRows"></tbody>
-            </table>
-          </div>
-        </div>
-      </div>
+    <div class="pb grow ai-wip">
+      <div class="ai-wip-txt" id="aiWipText" aria-label="（正在开发中......）"></div>
     </div>
   </section>
 
@@ -585,8 +556,8 @@ window.__SESSION__ = {
 </script>
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/SplitText.min.js"></script>
-<script src="{{ url_for('static', filename='panels.js', v='21') }}"></script>
-<script src="{{ url_for('static', filename='app.js', v='21') }}"></script>
+<script src="{{ url_for('static', filename='panels.js', v='24') }}"></script>
+<script src="{{ url_for('static', filename='app.js', v='24') }}"></script>
 <script src="{{ url_for('static', filename='seg.js', v='19') }}"></script>
 </body>
 </html>

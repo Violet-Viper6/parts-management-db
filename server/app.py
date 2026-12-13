@@ -320,16 +320,50 @@ def api_parts():
     return list_resp(rows, total)
 
 
+# 类别列表允许排序的列（白名单）。注意：排序只在"同级"之间做——
+# 一级类别排一级的，二级类别仍紧跟在自己的父级下面，不会把树拉平。
+CAT_SORTS = {
+    "code": "cat_code",
+    "name": "cat_name",
+    "sort": "sort_no",
+}
+
+
 @app.route("/api/categories")
 @api_login_required
 def api_categories():
-    # 排序：先按"所属一级类别"的排序号排，二级类别紧跟在自己的父级后面（不再把树拉平）
-    return ok(db.query(
-        """SELECT c.id, c.cat_code, c.cat_name, c.level, c.parent_id, c.sort_no
+    rows = db.query(
+        """SELECT c.id, c.cat_code, c.cat_name, c.level, c.parent_id, c.sort_no,
+                  COALESCE(pc.sort_no, c.sort_no) AS root_sort,
+                  COALESCE(pc.id, c.id) AS root_id
            FROM parts_category c
-           LEFT JOIN parts_category pc ON pc.id = c.parent_id
-           ORDER BY COALESCE(pc.sort_no, c.sort_no), COALESCE(pc.id, c.id),
-                    c.level, c.sort_no, c.id"""))
+           LEFT JOIN parts_category pc ON pc.id = c.parent_id""")
+
+    sort = (request.args.get("sort") or "").strip()
+    if sort in CAT_SORTS:
+        key = CAT_SORTS[sort]
+        desc = (request.args.get("dir") or "").lower() == "desc"
+        roots = [r for r in rows if r["level"] == 1]
+        kids = {}
+        for r in rows:
+            if r["level"] == 2:
+                kids.setdefault(r["parent_id"], []).append(r)
+        roots.sort(key=lambda r: (r[key], r["id"]), reverse=desc)
+        out = []
+        for root in roots:
+            out.append(root)
+            children = kids.pop(root["id"], [])
+            children.sort(key=lambda r: (r[key], r["id"]), reverse=desc)
+            out.extend(children)
+        # 防御：理论上没有孤儿二级，真出现也排在最后，不丢数据
+        for rest in kids.values():
+            rest.sort(key=lambda r: (r[key], r["id"]), reverse=desc)
+            out.extend(rest)
+        return ok(out)
+
+    # 默认：一级按排序号成组，二级紧跟父级，组内再按排序号
+    rows.sort(key=lambda r: (r["root_sort"], r["root_id"], r["level"], r["sort_no"], r["id"]))
+    return ok(rows)
 
 
 @app.route("/api/warehouses")
