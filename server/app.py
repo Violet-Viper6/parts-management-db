@@ -8,6 +8,7 @@
         应用账号对 part_stock / stock_log 没有直接 UPDATE 权限。
 """
 import os
+import re
 import secrets
 from datetime import date, datetime
 from decimal import Decimal
@@ -678,13 +679,26 @@ def api_stock():
 @api_login_required
 @require_module("stock")
 def api_stock_alerts():
+    """库存预警。type=low（默认）低于安全库存；type=slow 长期没有动碰。
+    对应模板 2.2「低于安全库存或长期无动碰的零件预警」。"""
+    kind = (request.args.get("type") or "low").strip()
+    days_arg = request.args.get("days", type=int)
+    days = 90 if days_arg is None else max(0, days_arg)
     w, a = wh_scope("warehouse_id")
     w += enabled_read_scope("warehouse_id")
+    if kind == "slow":
+        return ok(db.query(
+            """SELECT part_code, part_name, wh_name, quantity,
+                      no_move_days, last_move_time, stock_amount
+           FROM v_stock_slow
+           WHERE quantity > 0 AND (no_move_days >= %s OR last_move_time IS NULL)""" + w +
+            " ORDER BY stock_amount DESC LIMIT 50", [days] + a))
     return ok(db.query(
         """SELECT part_code, part_name, wh_name, quantity, safety_stock,
                   (safety_stock - quantity) AS gap
            FROM v_part_stock WHERE below_safety = 1""" + w +
         " ORDER BY gap DESC LIMIT 50", a))
+
 
 
 @app.route("/api/stock/check", methods=["POST"])
@@ -715,24 +729,68 @@ def api_stock_check():
 @api_login_required
 @require_module("report")
 def api_report_value():
+    """库存资金分析：按类别金额 + 呆滞金额占比 + 年周转率。
+    呆滞口径：某仓某零件 90 天没动碰（或从未动碰）且库存 > 0。
+    周转率口径：近 12 个月领用消耗金额 ÷ 当前库存金额（次/年）。"""
     rows = db.query(
         "SELECT cat_id, cat_name, qty, amount FROM v_stock_value ORDER BY amount DESC")
     total = sum(float(r["amount"]) for r in rows)
+    slow = db.query_one(
+        """SELECT IFNULL(SUM(stock_amount), 0) AS amt, COUNT(*) AS cnt
+           FROM v_stock_slow
+           WHERE quantity > 0 AND (no_move_days >= 90 OR last_move_time IS NULL)""") or {}
+    slow_amt = float(slow.get("amt") or 0)
+    t = date.today()
+    y, m = t.year, t.month - 11
+    while m <= 0:
+        m += 12
+        y -= 1
+    start_ym = "%04d-%02d" % (y, m)
+    year_cons = float(db.scalar(
+        "SELECT IFNULL(SUM(amount), 0) FROM v_consumption_monthly WHERE ym >= %s",
+        (start_ym,), default=0))
     return ok({"rows": rows, "total": total,
-               "max": max([float(r["amount"]) for r in rows], default=1) if rows else 1})
+               "max": max([float(r["amount"]) for r in rows], default=1) if rows else 1,
+               "slow_amount": slow_amt,
+               "slow_count": int(slow.get("cnt") or 0),
+               "slow_ratio": (slow_amt / total) if total else 0,
+               "year_consumption": year_cons,
+               "turnover": round((year_cons / total), 2) if total else 0})
 
 
 @app.route("/api/reports/consumption")
 @api_login_required
 @require_module("report")
 def api_report_consumption():
+    """消耗统计：按期间（必填口径，默认本月）+ 可选类别过滤，给出
+    零件明细与按类别汇总两段数据，对应模板 2.2「按零件/类别/期间统计消耗量与金额」。"""
     ym = request.args.get("ym") or db.scalar("SELECT DATE_FORMAT(CURDATE(), '%%Y-%%m')")
+    cat = request.args.get("category_id", type=int)
+    where, args = " WHERE v.ym = %s", [ym]
+    if cat:
+        where += " AND p.category_id = %s"
+        args.append(cat)
     rows = db.query(
-        """SELECT part_code, part_name, unit, qty, amount FROM v_consumption_monthly
-           WHERE ym = %s ORDER BY qty DESC LIMIT 8""", (ym,))
+        """SELECT v.part_code, v.part_name, v.unit, v.qty, v.amount,
+                  p.category_id, c.cat_name
+           FROM v_consumption_monthly v
+           JOIN part p ON p.id = v.part_id
+           JOIN parts_category c ON c.id = p.category_id""" + where +
+        " ORDER BY v.qty DESC", args)
+    cats = db.query(
+        """SELECT c.id AS category_id, c.cat_name,
+                  SUM(v.qty) AS qty, SUM(v.amount) AS amount
+           FROM v_consumption_monthly v
+           JOIN part p ON p.id = v.part_id
+           JOIN parts_category c ON c.id = p.category_id
+           WHERE v.ym = %s
+           GROUP BY c.id, c.cat_name ORDER BY amount DESC""", (ym,))
     total = sum(float(r["amount"]) for r in rows)
-    return ok({"ym": ym, "rows": rows, "total": total,
-               "max": max([float(r["qty"]) for r in rows], default=1) if rows else 1})
+    return ok({"ym": ym, "rows": rows[:8], "count": len(rows), "cats": cats,
+               "total": total,
+               "max": max([float(r["qty"]) for r in rows], default=1) if rows else 1,
+               "category_id": cat})
+
 
 
 # ==================================================================
@@ -952,17 +1010,28 @@ def api_category_edit(cid):
 
 
 # ------------------------------------------------------------------ 零件
+# 编码规则：字母/数字/短横线组成的类别与名称段 + 末尾数字流水号，例如 C-FAST-BOLT-0001。
+PART_CODE_RE = re.compile(r"^[A-Z0-9]+(?:-[A-Z0-9]+)*-\d+$")
+
+
+def _valid_part_code(code):
+    return bool(PART_CODE_RE.fullmatch(code or ""))
+
+
 @app.route("/api/parts", methods=["POST"])
 @api_login_required
 @require_perm("master.write")
 def api_part_create():
     b = _body()
+    code = (b.get("part_code") or "").strip().upper()
+    if not _valid_part_code(code):
+        return fail("零件编码须由大写字母、数字和短横线组成，并以数字流水号结尾，例如 C-FAST-BOLT-0002")
     try:
         db.execute(
             """INSERT INTO part(part_code, part_name, category_id, spec, unit,
                       safety_stock, unit_price, status, remark)
                VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
-            ((b.get("part_code") or "").strip(), (b.get("part_name") or "").strip(),
+            (code, (b.get("part_name") or "").strip(),
              _int(b.get("category_id"), "category_id"), (b.get("spec") or "").strip() or None,
              (b.get("unit") or "").strip(), _dec(b.get("safety_stock"), "safety_stock", 0),
              _dec(b.get("unit_price"), "unit_price", 0), _int(b.get("status"), "status", 1),
@@ -994,11 +1063,19 @@ def api_part_edit(pid):
             return fail(_friendly(e))
         return ok(None, "零件已删除")
     b = _body()
+    raw_code = (b.get("part_code") or "").strip()
+    old = db.query_one("SELECT part_code FROM part WHERE id=%s", (pid,))
+    if not old:
+        return fail("零件不存在", 404)
+    # 历史手工编码保持原值时允许修改其他字段；一旦改编码，就必须遵守规则。
+    code = old["part_code"] if raw_code == old["part_code"] else raw_code.upper()
+    if code != old["part_code"] and not _valid_part_code(code):
+        return fail("零件编码须由大写字母、数字和短横线组成，并以数字流水号结尾，例如 C-FAST-BOLT-0002")
     try:
         db.execute(
             """UPDATE part SET part_code=%s, part_name=%s, category_id=%s, spec=%s, unit=%s,
                       safety_stock=%s, unit_price=%s, status=%s, remark=%s WHERE id=%s""",
-            ((b.get("part_code") or "").strip(), (b.get("part_name") or "").strip(),
+            (code, (b.get("part_name") or "").strip(),
              _int(b.get("category_id"), "category_id"), (b.get("spec") or "").strip() or None,
              (b.get("unit") or "").strip(), _dec(b.get("safety_stock"), "safety_stock", 0),
              _dec(b.get("unit_price"), "unit_price", 0), _int(b.get("status"), "status", 1),
@@ -1119,6 +1196,20 @@ def api_supplies():
     return list_resp(db.query(base + where + order + " LIMIT 300", args), total)
 
 
+@app.route("/api/supplies/quotes")
+@api_login_required
+@require_module("master")
+def api_supply_quotes():
+    """某个供应商对所有零件的最新报价（采购下单自动带价用，取 v_supply_latest）。"""
+    sid = request.args.get("supplier_id", type=int)
+    if not sid:
+        return ok([])
+    return ok(db.query(
+        """SELECT part_id, supply_price, lead_time_days, min_order_qty
+           FROM v_supply_latest WHERE supplier_id = %s""", (sid,)))
+
+
+
 @app.route("/api/supplies", methods=["POST"])
 @api_login_required
 @require_perm("master.write")
@@ -1171,6 +1262,55 @@ def api_bom():
         args.append(pid)
     sql += " ORDER BY b.parent_part_id, b.id LIMIT 200"
     return ok(db.query(sql, args))
+
+
+@app.route("/api/bom/expand")
+@api_login_required
+def api_bom_expand():
+    """BOM 展开算缺件：按「成品 × 数量」递归展开所有层级子件，汇总需求量，
+    再对比启用仓库的现有库存，算出缺口。对应模板 2.2「支持展开计算缺件」、
+    表 2-1 领料人「bom 缺件查询」。只读，不改任何数据。"""
+    pid = request.args.get("part_id", type=int)
+    try:
+        qty = Decimal(str(request.args.get("qty") or 1))
+    except Exception:
+        return fail("展开数量必须是数字")
+    if not pid:
+        return fail("请选择要展开的成品零件")
+    if qty <= 0:
+        return fail("展开数量必须大于 0")
+    parent = db.query_one("SELECT id, part_code, part_name, unit FROM part WHERE id=%s", (pid,))
+    if not parent:
+        return fail("零件不存在", 404)
+    # 递归展开：同一零件可能通过多条路径出现，SUM 汇总每个零件在整棵结构里的总用量
+    rows = db.query(
+        """WITH RECURSIVE t(part_id, need, lvl) AS (
+               SELECT component_part_id, qty, 1 FROM bom WHERE parent_part_id = %s
+               UNION ALL
+               SELECT b.component_part_id, t.need * b.qty, t.lvl + 1
+               FROM bom b JOIN t ON b.parent_part_id = t.part_id
+               WHERE t.lvl < 10
+           )
+           SELECT p.id AS part_id, p.part_code, p.part_name, p.unit,
+                  SUM(t.need) AS unit_need,
+                  IFNULL((SELECT SUM(ps.quantity)
+                            FROM part_stock ps JOIN warehouse w ON w.id = ps.warehouse_id
+                           WHERE ps.part_id = p.id AND w.status = 1), 0) AS stock_qty
+           FROM t JOIN part p ON p.id = t.part_id
+           GROUP BY p.id, p.part_code, p.part_name, p.unit
+           ORDER BY p.part_code""", (pid,))
+    shortage = []
+    for r in rows:
+        need = Decimal(str(r["unit_need"])) * qty
+        stock = Decimal(str(r["stock_qty"]))
+        r["unit_need"] = float(r["unit_need"])
+        r["need_qty"] = float(need)
+        r["stock_qty"] = float(stock)
+        r["gap"] = float(need - stock) if need > stock else 0.0
+        if r["gap"] > 0:
+            shortage.append({"part_code": r["part_code"], "part_name": r["part_name"],
+                             "gap": r["gap"], "unit": r["unit"]})
+    return ok({"parent": parent, "qty": float(qty), "rows": rows, "shortage": shortage})
 
 
 def _bom_would_cycle(parent_id, comp_id):
@@ -1236,7 +1376,7 @@ def api_purchase_create():
     if not sup:
         return fail("供应商不存在或已停用")
 
-    seen, rows, total = set(), [], Decimal("0")
+    seen, rows, total, no_quote = set(), [], Decimal("0"), []
     for it in items:
         try:
             pid = _int(it.get("part_id"), "part_id")
@@ -1249,6 +1389,18 @@ def api_purchase_create():
         if pid in seen:
             return fail("同一零件在一张单里只能出现一次")
         seen.add(pid)
+        # 自动带出供应价（模板 2.2 / 2.4 第 2 步）：没手填单价时，取该供应商对该零件
+        # 最新的一条报价；该供应商没有报价就记 0 并回报 no_quote，由页面提示。
+        if price <= 0:
+            q = db.query_one(
+                "SELECT supply_price FROM v_supply_latest WHERE supplier_id=%s AND part_id=%s",
+                (supplier_id, pid))
+            if q:
+                price = Decimal(str(q["supply_price"]))
+            else:
+                p = db.query_one("SELECT part_code, part_name FROM part WHERE id=%s", (pid,)) or {}
+                no_quote.append({"part_id": pid, "part_code": p.get("part_code"),
+                                 "part_name": p.get("part_name")})
         rows.append((pid, qty, price))
         total += qty * price
 
@@ -1268,7 +1420,10 @@ def api_purchase_create():
                        VALUES(%s,%s,%s,%s)""", (oid, pid, qty, price))
     except Exception as e:
         return fail(_friendly(e))
-    return ok({"id": oid, "order_no": order_no, "total": float(total)}, "采购单已创建：" + order_no)
+    msg = "采购单已创建：" + order_no
+    if no_quote:
+        msg += "；注意：" + "、".join((x["part_name"] or x["part_code"] or "零件") for x in no_quote) + " 该供应商未报价"
+    return ok({"id": oid, "order_no": order_no, "total": float(total), "no_quote": no_quote}, msg)
 
 
 @app.route("/api/purchases/<int:oid>/cancel", methods=["POST"])
@@ -1337,6 +1492,7 @@ def api_requisition_create():
         return fail("仓库不存在或已停用，不能建领用单")
 
     seen, rows, total = set(), [], Decimal("0")
+    names = {}
     for it in items:
         try:
             pid = _int(it.get("part_id"), "part_id")
@@ -1348,14 +1504,30 @@ def api_requisition_create():
         if pid in seen:
             return fail("同一零件在一张单里只能出现一次")
         seen.add(pid)
-        p = db.query_one("SELECT id, unit_price, status FROM part WHERE id=%s", (pid,))
+        p = db.query_one("SELECT id, part_code, part_name, unit_price, status FROM part WHERE id=%s", (pid,))
         if not p:
             return fail("零件不存在")
         if int(p["status"]) != 1:
             return fail("零件已停用，不能领用")
         price = Decimal(str(p["unit_price"]))
         rows.append((pid, qty, price))
+        names[pid] = (p["part_code"], p["part_name"])
         total += qty * price
+
+    # 实时校验本仓可用库存并提示缺件（模板 2.2/2.4 第 4 步）。这里只提示不拦截：
+    # 领用申请是需求申报，真正扣减在审核发料，发料过程会再做一次硬校验。
+    shortage = []
+    for pid, qty, _price in rows:
+        avail = Decimal(str(db.scalar(
+            """SELECT IFNULL(SUM(ps.quantity), 0) FROM part_stock ps
+               JOIN warehouse w ON w.id = ps.warehouse_id
+               WHERE ps.part_id = %s AND ps.warehouse_id = %s AND w.status = 1""",
+            (pid, wh_id), default=0)))
+        if avail < qty:
+            code, name = names[pid]
+            shortage.append({"part_id": pid, "part_code": code, "part_name": name,
+                             "need": float(qty), "available": float(avail),
+                             "gap": float(qty - avail)})
 
     req_no = _next_no("RQ", "requisition", "req_no")
     try:
@@ -1374,7 +1546,11 @@ def api_requisition_create():
                        VALUES(%s,%s,%s,%s)""", (rid, pid, qty, price))
     except Exception as e:
         return fail(_friendly(e))
-    return ok({"id": rid, "req_no": req_no, "total": float(total)}, "领用单已提交：" + req_no)
+    msg = "领用单已提交：" + req_no
+    if shortage:
+        msg += "；提示缺件：" + "、".join(
+            "%s 缺 %g" % (s["part_name"], s["gap"]) for s in shortage)
+    return ok({"id": rid, "req_no": req_no, "total": float(total), "shortage": shortage}, msg)
 
 
 @app.route("/api/requisitions/<int:rid>/reject", methods=["POST"])

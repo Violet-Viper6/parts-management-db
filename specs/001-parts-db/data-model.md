@@ -95,7 +95,7 @@
 **supply** 供应关系（价格记录）
 `PK(supplier_id, part_id, effective_date)` ｜ `FK supplier_id→supplier` ｜ `FK part_id→part` ｜ supply_price ｜ lead_time_days ｜ min_order_qty ｜ remark ｜ created_at
 
-> `effective_date` 语义：**这条价格是哪天记录的**（页面列名「价格记录日期」）。同一供应商×零件可以有多个不同日期的记录；系统不判断哪条"最新/当前生效"，取哪条由人判断。
+> `effective_date` 语义：**这条价格是哪天记录的**（页面列名「价格记录日期」）。同一供应商×零件可以有多个不同日期的记录；价格记录页不标“最新/当前生效”，由人判断。**采购下单时例外**：把日期最新的一条作为可修改的默认报价，无报价则提示，人工可补价（ADR-026）。
 
 **purchase_order** 采购单
 `PK id` ｜ `UK order_no` ｜ `FK supplier_id→supplier` ｜ status ｜ order_date ｜ expected_date ｜ total_amount ｜ `FK created_by→sys_user` ｜ reject_reason ｜ `FK rejected_by→sys_user(可空)` ｜ rejected_at ｜ remark ｜ created_at ｜ updated_at

@@ -384,6 +384,16 @@ async function renderSupplies() {
 async function renderBom(o) {
   const rows = await API('/api/bom');
   $('#cntBom').textContent = rows.length;
+  // 「展开缺件」下拉：列出所有已维护 BOM 的父件（成品）
+  const parents = [];
+  rows.forEach(b => {
+    if (!parents.some(p => p.id === b.parent_part_id)) {
+      parents.push({ id: b.parent_part_id, label: b.parent_code + ' ' + b.parent_name });
+    }
+  });
+  const bp = $('#bomParent');
+  if (bp) bp.innerHTML = '<option value="">选择成品</option>' +
+    parents.map(p => '<option value="' + p.id + '">' + esc(p.label) + '</option>').join('');
   if (!rows.length) { $('#rowsBom').innerHTML = emptyRow(4); void o; return; }
 
   // 接口按 parent_part_id 排序返回，这里把同一父件的多行归成一组，
@@ -406,6 +416,34 @@ async function renderBom(o) {
       '<td class="act"><a data-act="delBom" data-tab="bom" data-id="' + b.id + '">删除</a></td></tr>';
   }).join('')).join('');
   void o;
+}
+
+/* （展开缺件）按「成品 × 数量」递归展开所有子件，对比启用仓现有库存算缺口 */
+async function expandBom() {
+  const pid = $('#bomParent') && $('#bomParent').value;
+  const qty = ($('#bomQty') && $('#bomQty').value) || 1;
+  const box = $('#bomExpandBox');
+  if (!pid) return toast('先选择一个成品零件');
+  try {
+    const d = await API('/api/bom/expand?part_id=' + pid + '&qty=' + encodeURIComponent(qty));
+    box.style.display = 'block';
+    if (!d.rows.length) { box.innerHTML = '<div class="m">这个成品还没有维护 BOM 子件</div>'; return; }
+    const head = '<div class="m" style="padding:4px 0 8px">' +
+      esc(d.parent.part_code + ' ' + d.parent.part_name) + ' × ' + num(d.qty) + esc(d.parent.unit || '') +
+      ' 展开：共 ' + d.rows.length + ' 种子件，' +
+      (d.shortage.length ? '<b style="color:#ffb020">缺 ' + d.shortage.length + ' 种</b>' : '<b style="color:#7ddc8a">库存够</b>') +
+      '</div>';
+    box.innerHTML = head +
+      '<table class="t tight"><thead><tr><th>子件</th><th class="r">单位用量</th>' +
+      '<th class="r">需求</th><th class="r">现有</th><th class="r">缺口</th></tr></thead><tbody>' +
+      d.rows.map(r => '<tr' + (r.gap > 0 ? ' class="low"' : '') + '>' +
+        '<td><span class="code">' + esc(r.part_code) + '</span> ' + esc(r.part_name) + '</td>' +
+        '<td class="r">' + num(r.unit_need) + '</td>' +
+        '<td class="r">' + num(r.need_qty) + ' ' + esc(r.unit) + '</td>' +
+        '<td class="r">' + num(r.stock_qty) + '</td>' +
+        '<td class="r">' + (r.gap > 0 ? '<b style="color:#ffb020">' + num(r.gap) + '</b>' : '—') + '</td></tr>').join('') +
+      '</tbody></table>';
+  } catch (e) { toast(e.message); }
 }
 
 /* ---- 基础数据：写操作（增 / 改 / 停用 / 删） ---- */
@@ -811,6 +849,28 @@ function syncStockOnlyBtn() {
   b.classList.toggle('pri', STK_ONLY);
 }
 
+/* 慢动预警：超过 90 天没有动碰（或从未动碰）且还有库存的零件，按占用金额排序 */
+async function loadStockSlow() {
+  try {
+    const d = await API('/api/stock/alerts?type=slow&days=90');
+    const box = $('#stkAlert');
+    if (!box) return;
+    box.style.display = 'block';
+    if (!d.length) {
+      $('#stkAlertTitle').textContent = '没有超过 90 天没动碰的库存';
+      $('#stkAlertList').innerHTML = '';
+      return;
+    }
+    $('#stkAlertTitle').textContent = '共 ' + d.length + ' 项超过 90 天没有动碰';
+    $('#stkAlertList').innerHTML = d.slice(0, 3).map(a =>
+      '<li><span class="code">' + esc(a.part_code) + '</span> ' + esc(a.part_name) +
+      '（' + esc(a.wh_name) + '）' +
+      (a.no_move_days == null ? '从未动碰' : '已 ' + num(a.no_move_days) + ' 天') +
+      '，占用 <b style="color:#ffb020">' + money(a.stock_amount) + '</b></li>'
+    ).join('') + (d.length > 3 ? '<li class="m">…还有 ' + (d.length - 3) + ' 项</li>' : '');
+  } catch (e) { toast(e.message); }
+}
+
 async function loadStockRows() {
   const kw = ($('#stkKw').value || '').trim();
   const wh = $('#stkWh').value;
@@ -857,6 +917,13 @@ async function loadReportValue() {
     '<div class="track"><div class="fill" style="width:' + Math.max(3, Number(r.amount) / mx * 100) + '%"></div></div></li>'
   ).join('') : '<li class="empty">还没有库存数据</li>';
   $('#repValueTotal').textContent = money(d.total);
+  const meta = $('#repValueMeta');
+  if (meta) {
+    meta.innerHTML = '呆滞（90 天未动碰）' + money(d.slow_amount) +
+      ' · 占比 ' + (Number(d.slow_ratio || 0) * 100).toFixed(1) + '%' +
+      '　|　近 12 个月消耗 ' + money(d.year_consumption) +
+      ' · 年周转率 ' + (d.turnover || 0) + ' 次';
+  }
 }
 
 async function loadReportCons(ym) {
@@ -968,7 +1035,11 @@ document.addEventListener('DOMContentLoaded', () => {
     loadStockRows().catch(err => toast(err.message));
   };
   const stkWh = $('#stkWh'); if (stkWh) stkWh.onchange = () => loadStockRows().catch(err => toast(err.message));
+  const stkSlow = $('#stkSlow'); if (stkSlow) stkSlow.onclick = () => loadStockSlow();
   const chk = $('#stkCheck'); if (chk) chk.onclick = stockCheckForm;
+
+  // 基础数据：BOM 展开缺件
+  const bomExp = $('#bomExpand'); if (bomExp) bomExp.onclick = () => expandBom();
 
   // 报表
   const repYm = $('#repYm'); if (repYm) repYm.onchange = () => loadReportCons(repYm.value).catch(err => toast(err.message));
@@ -976,6 +1047,8 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 /* ---------------- 采购表单 ---------------- */
+let PO_QUOTES = {};   // 当前采购单所选供应商的「零件 → 最新报价」映射
+
 function itemRowsHtml(mode, parts) {
   const opts = parts.map(p => '<option value="' + p.id + '" data-price="' + p.unit_price + '">' +
     esc(p.part_code + ' ' + p.part_name) + '</option>').join('');
@@ -1001,6 +1074,9 @@ function addItemRow(mode, parts, preset) {
     if (mode === 'requisition') {
       const p = parts.find(x => x.id == sel.value);
       if (p) price.value = Number(p.unit_price).toFixed(2);
+    } else if (mode === 'purchase') {
+      if (PO_QUOTES[sel.value] != null) price.value = Number(PO_QUOTES[sel.value]).toFixed(2);
+      else { price.value = ''; price.placeholder = '未报价'; }
     }
   };
   sel.onchange = sync; sync();
@@ -1029,11 +1105,32 @@ async function newPurchaseForm() {
       const items = collectItems('purchase');
       if (!items.length) throw new Error('请至少填一条有效明细（零件 + 数量）');
       const r = await API('/api/purchases', { method: 'POST', body: { supplier_id: v.supplier_id, expected_date: v.expected_date, remark: v.remark, items } });
-      toast('采购单已创建：' + r.order_no);
+      if (r.no_quote && r.no_quote.length) {
+        toast('采购单已创建 ' + r.order_no + '，注意：' + r.no_quote.map(x => x.part_name).join('、') + ' 该供应商未报价');
+      } else {
+        toast('采购单已创建：' + r.order_no);
+      }
       await loadPanel('purchase');
     }, '创建');
   addItemRow('purchase', o.parts);
   $('#itemAdd').onclick = () => addItemRow('purchase', o.parts);
+  // 选供应商后自动带出该供应商对各零件的最新报价（没报价的留空并提示）
+  const supSel = $('#modalBody select[name="supplier_id"]');
+  const fillQuotes = async () => {
+    if (!supSel || !supSel.value) return;
+    try {
+      const qs = await API('/api/supplies/quotes?supplier_id=' + supSel.value);
+      PO_QUOTES = {};
+      qs.forEach(q => { PO_QUOTES[q.part_id] = q.supply_price; });
+      $$('#itemBody tr').forEach(tr => {
+        const sel = tr.querySelector('.it-part'), pr = tr.querySelector('.it-price');
+        if (!sel || !pr) return;
+        if (PO_QUOTES[sel.value] != null) pr.value = Number(PO_QUOTES[sel.value]).toFixed(2);
+        else { pr.value = ''; pr.placeholder = '未报价'; }
+      });
+    } catch (e) { /* 取价失败不阻塞下单 */ }
+  };
+  if (supSel) { supSel.onchange = fillQuotes; fillQuotes(); }
 }
 
 async function doReceive() {
@@ -1098,7 +1195,12 @@ async function newRequisitionForm() {
       const items = collectItems('requisition');
       if (!items.length) throw new Error('请至少填一条有效明细（零件 + 数量）');
       const r = await API('/api/requisitions', { method: 'POST', body: { warehouse_id: v.warehouse_id, work_order_no: v.work_order_no, equipment_no: v.equipment_no, remark: v.remark, items } });
-      toast('领用单已提交：' + r.req_no);
+      if (r.shortage && r.shortage.length) {
+        toast('已提交 ' + r.req_no + '，但缺件：' +
+          r.shortage.map(s => s.part_name + ' 缺 ' + s.gap).join('、'));
+      } else {
+        toast('领用单已提交：' + r.req_no);
+      }
       await loadPanel('requisition');
     }, '提交');
   if (myWh) $('#modalBody select[name="warehouse_id"]').value = myWh;

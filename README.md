@@ -12,7 +12,7 @@
 | 阶段 1 · 规划 | 了解需求、定架构方向、定环境/迁移方案 | ✅ 完成（2026-12-03 定稿） |
 | 阶段 2 · 设计 | 概念 E-R、逻辑模型与规范化、物理设计、建库脚本 | ✅ 完成（实跑验证通过） |
 | 阶段 3 · 数据库对象 | 约束/索引/视图/触发器/存储过程/事务/权限 | ✅ 完成（4.4–4.10，联调通过） |
-| 阶段 4 · 应用最小闭环 | 登录、基础数据、领用发料、采购入库、报表 + 导航内 AI 预留口 / 退出登录 | ✅ 完成（接口 89 项 + 界面 89 项 + 链路 16 项自检全通过） |
+| 阶段 4 · 应用最小闭环 | 登录、基础数据、领用发料、采购入库、报表 + 导航内 AI 预留口 / 退出登录 | ✅ 完成（逐句验收 76 项通过 / 14 项待执行或预留；接口 89 项 + 界面 89 项 + 链路 16 项自检全通过） |
 | 阶段 5 · AI | 自然语言查询、呆滞库存建议 | ❌ **移出排期**（2026-12-10）：属于开发与答辩结束后才考虑的扩展，只保留表结构与只读视图 |
 | 阶段 6 · 测试与交付 | 测试、报告、答辩彩排、迁移演练 | ⬜ 未开始 |
 
@@ -31,7 +31,7 @@
 │  ├─ ui-plan.md                 ← 页面清单 + 接口契约（前后端共同遵守）
 │  ├─ stage3-validation.md       ← 阶段 3 验证记录
 │  └─ stage4-validation.md       ← 阶段 4 验证记录（接口 / 界面 / 链路）
-├─ docs/                         ← 报告模板原文件、决策记录
+├─ docs/                         ← 报告模板、决策记录、逐句验收矩阵、提示词分歧复盘、数据字典
 ├─ db/                           ← 数据库脚本
 │  ├─ schema/01_schema.sql       ← 建表（16 表 + 约束）
 │  ├─ objects/02~06_*.sql        ← 索引 / 视图 / 触发器 / 存储过程 / 权限
@@ -40,7 +40,7 @@
 │  ├─ app.py / db.py / security.py
 │  ├─ templates/                 ← login.html / app.html
 │  ├─ static/                    ← css / js（panels.js 负责面板取数）
-│  └─ tools/                     ← 自检脚本（smoke_test / ui_check / ui_flow / shots）
+│  └─ tools/                     ← 自检脚本（acceptance / smoke_test / ui_check / ui_flow / shots / gen_data_dict）
 └─ prototype/                    ← 界面原型与截图（shots-stage4/ 为阶段 4 截图；switch-demo.html 为分段切换组件独立演示页）
 ```
 
@@ -69,18 +69,21 @@
 ## 自检脚本（阶段 4 起）
 
 ```
-.venv\Scripts\python.exe server\tools\smoke_test.py   # 接口链路：89 项
-.venv\Scripts\python.exe server\tools\ui_check.py     # 界面渲染：45 项（需 Playwright + 本机 Edge）
-.venv\Scripts\python.exe server\tools\ui_flow.py      # 界面操作链路：建单→发料→新增主数据
+.venv\Scripts\python.exe server\tools\acceptance.py   # 模板逐句验收：76 项通过，14 项待执行/预留
+.venv\Scripts\python.exe server\tools\smoke_test.py   # 接口链路：89 项（先备份，跑后复位种子数据）
+.venv\Scripts\python.exe server\tools\ui_check.py     # 界面渲染：89 项（需 Playwright + 本机 Edge；先复位种子）
+.venv\Scripts\python.exe server\tools\ui_flow.py      # 界面操作链路：16 项（跑后复位种子）
+.venv\Scripts\python.exe server\tools\gen_data_dict.py # 从 COMMENT 生成 docs/数据字典.md
 .venv\Scripts\python.exe server\tools\shots.py        # 逐面板截图到 prototype/shots-stage4/
 ```
 
 ## 怎么读这套文档
 
-1. 先读 `specs/001-parts-db/spec.md`，确认需求没有漏、没有多。
-2. 再读 `specs/001-parts-db/plan.md`，确认技术方向和「换电脑/答辩现场怎么跑起来」的方案。
-3. 改功能先改 `ui-plan.md` 的接口契约，再动代码。
+1. 先读 `specs/001-parts-db/spec.md`，确认需求范围。
+2. 再读 `docs/需求逐句验收矩阵.md`：每条需求的操作步骤、预期结果、证据和当前状态；这是“是否完成”的最终核对入口。
+3. 再读 `specs/001-parts-db/plan.md`，确认技术方向和「换电脑/答辩现场怎么跑起来」的方案。
+4. 改功能先改 `ui-plan.md` 的接口契约与矩阵验收条件，再动代码；提示词分歧教训见 `docs/开发过程提示词分歧复盘.md`。
 
 ## 报告写作约束（重要）
 
-报告只写模板**已有**的章节（1–11 章），只补 **数据库系统部分**和模板里已经列出的空小节。**不新增前端章节，不写与数据库无关的设计解释。** 界面只在 5.6 放截图。详见项目章程第 4 条。
+报告只写模板**已有**的章节（1–11 章），只补 **数据库系统部分**和模板里已经列出的空小节（唯一已批准例外：5.3.3「到货入库」）。**不新增前端章节，不写与数据库无关的设计解释。** 界面只在 5.6 放截图。详见项目章程第 4 条。

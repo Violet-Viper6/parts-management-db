@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>零件管理系统 · 业务台</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="{{ url_for('static', filename='app.css', v='24') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='app.css', v='25') }}">
 </head>
 <body>
 
@@ -284,6 +284,13 @@
                 <span class="sp"></span>
                 <button class="btn pri" id="addBom" data-act="add" data-tab="bom">新增 BOM</button>
               </div>
+              <div class="toolbar" style="padding:0 10px 10px">
+                <span class="tip">展开缺件</span>
+                <select class="q" id="bomParent" style="width:240px"></select>
+                <input class="q" id="bomQty" type="number" min="1" step="1" value="1" style="width:86px">
+                <button class="btn" id="bomExpand">展开算缺件</button>
+              </div>
+              <div id="bomExpandBox" style="display:none;padding:0 12px 12px"></div>
               <div class="in">
                 <table class="t">
                   <thead><tr><th>父件（成品）</th><th>子件（组件）</th><th class="r">单位用量</th><th>操作</th></tr></thead>
@@ -414,6 +421,7 @@
           <input class="q" id="stkKw" placeholder="按零件编码 / 名称搜索，回车" style="width:260px">
           <select class="q" id="stkWh" style="width:150px"></select>
           <button class="btn" id="stkQuery">查询</button>
+          <button class="btn" id="stkSlow">慢动预警</button>
         </div>
         <div class="in">
           <table class="t">
@@ -450,6 +458,7 @@
         <div class="card">
           <h3>按类别库存金额 <small>合计 <span id="repValueTotal">—</span></small></h3>
           <ul class="bars" id="repValue"></ul>
+          <div class="m" id="repValueMeta" style="padding:0 14px 12px"></div>
         </div>
         <div class="card">
           <h3>月度消耗 Top <small><span id="repConsYm">—</span> · 合计 <span id="repConsTotal">—</span></small></h3>
@@ -556,8 +565,8 @@ window.__SESSION__ = {
 </script>
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/SplitText.min.js"></script>
-<script src="{{ url_for('static', filename='panels.js', v='25') }}"></script>
-<script src="{{ url_for('static', filename='app.js', v='25') }}"></script>
+<script src="{{ url_for('static', filename='panels.js', v='26') }}"></script>
+<script src="{{ url_for('static', filename='app.js', v='26') }}"></script>
 <script src="{{ url_for('static', filename='seg.js', v='19') }}"></script>
 </body>
 </html>
