@@ -314,12 +314,13 @@ async function renderWarehouses() {
   $('#cntWh').textContent = rows.length;
   $('#rowsWh').innerHTML = rows.length ? rows.map(w =>
     '<tr><td class="code">' + esc(w.wh_code) + '</td><td>' + esc(w.wh_name) + '</td>' +
+    '<td class="m">' + esc(w.keeper_name || '—') + '</td>' +
     '<td class="m">' + esc(w.address || '—') + '</td>' +
     '<td>' + badge(w.status == 1 ? '启用' : '停用') + '</td>' +
     '<td class="act"><a data-act="edit" data-tab="warehouses" data-id="' + w.id + '">编辑</a>' +
     '<a data-act="toggle" data-tab="warehouses" data-id="' + w.id + '" data-to="' + (w.status == 1 ? 0 : 1) + '">' +
     (w.status == 1 ? '停用' : '启用') + '</a></td></tr>'
-  ).join('') : emptyRow(5);
+  ).join('') : emptyRow(6);
 }
 
 async function renderCategories(o) {
@@ -490,11 +491,14 @@ async function masterForm(tab, id) {
   } else if (tab === 'warehouses') {
     title = id ? '编辑仓库' : '新增仓库';
     url = id ? '/api/warehouses/' + id : '/api/warehouses';
-    let d = { wh_code: '', wh_name: '', address: '', status: 1, remark: '' };
+    let d = { wh_code: '', wh_name: '', address: '', status: 1, keeper_id: '', remark: '' };
     if (id) d = (await API('/api/warehouses')).find(x => x.id == id) || d;
+    const keeperOpts = [{ v: '', t: '（不指定）' }].concat(
+      (o.keepers || []).map(k => ({ v: k.id, t: k.real_name || ('用户 ' + k.id) })));
     body = '<div class="form-grid">' +
       field('仓库编码 *', input('wh_code', d.wh_code)) +
       field('仓库名称 *', input('wh_name', d.wh_name)) +
+      field('负责库管员', select('keeper_id', keeperOpts, d.keeper_id || '')) +
       field('地址', input('address', d.address)) +
       field('状态', select('status', [{ v: 1, t: '启用' }, { v: 0, t: '停用' }], d.status)) +
       '</div>';

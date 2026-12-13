@@ -12,7 +12,7 @@ import secrets
 from datetime import date, datetime
 from decimal import Decimal
 
-from flask import (Flask, jsonify, redirect, render_template, request,
+from flask import (Flask, g, jsonify, redirect, render_template, request,
                    session, url_for)
 from flask.json.provider import DefaultJSONProvider
 
@@ -97,14 +97,18 @@ def current_user():
 
 # ------------------------------------------------------------------ 行级范围
 # MySQL 8.0 没有行级权限（RLS），「库管员只看自己仓」只能靠应用层 WHERE 拼条件；
-# 存储过程里再做一次同样的校验，防止绕过接口直接 CALL。当前 sys_user.warehouse_id
-# 是单值，所以库管员的仓库列表最多 1 个；将来要做"一人管多仓"，只需改这两个函数。
+# 存储过程里再做一次同样的校验，防止绕过接口直接 CALL。库管员的仓库范围由
+# warehouse.keeper_id 决定（一个仓一个负责人，一个库管员可负责多个仓）。
 def keeper_wh_ids():
-    """库管员被绑定的仓库 ID 列表；非库管员返回 None（表示不限制）。"""
+    """库管员负责的仓库 ID 列表（可多个）；非库管员返回 None（表示不限制）。
+    直接查 warehouse.keeper_id，保证管理员刚分配的仓立刻生效；同一次请求内缓存。"""
     if session.get("role_code") != "keeper":
         return None
-    wid = session.get("warehouse_id")
-    return [wid] if wid else []
+    if "keeper_wh_ids" not in g:
+        g.keeper_wh_ids = [r["id"] for r in db.query(
+            "SELECT id FROM warehouse WHERE keeper_id = %s ORDER BY id",
+            (session.get("uid"),))] if session.get("uid") else []
+    return g.keeper_wh_ids
 
 
 def wh_scope(col, args=None):
@@ -239,10 +243,17 @@ def api_login():
         return fail("该账号已停用", 403)
 
     session.clear()
+    wh_name = row["wh_name"]
+    if row["role_code"] == "keeper":
+        # 库管员可能负责多个仓，登录时把仓名拼起来展示
+        names = [r["wh_name"] for r in db.query(
+            "SELECT wh_name FROM warehouse WHERE keeper_id = %s ORDER BY wh_code",
+            (row["id"],))]
+        wh_name = "、".join(names) if names else None
     session.update({
         "uid": row["id"], "username": row["username"], "real_name": row["real_name"],
         "role_code": row["role_code"], "role_name": row["role_name"],
-        "warehouse_id": row["warehouse_id"], "wh_name": row["wh_name"],
+        "warehouse_id": row["warehouse_id"], "wh_name": wh_name,
     })
     return ok({
         "user": current_user(),
@@ -447,12 +458,14 @@ def api_categories():
 @app.route("/api/warehouses")
 @api_login_required
 def api_warehouses():
-    w, a = wh_scope("id")
+    w, a = wh_scope("w.id")
     if session.get("role_code") == "requester":
-        w += " AND status = 1"
+        w += " AND w.status = 1"
     return ok(db.query(
-        "SELECT id, wh_code, wh_name, address, status FROM warehouse WHERE 1=1" + w +
-        " ORDER BY wh_code", a))
+        """SELECT w.id, w.wh_code, w.wh_name, w.address, w.status,
+                  w.keeper_id, IFNULL(u.real_name, '—') AS keeper_name
+           FROM warehouse w LEFT JOIN sys_user u ON u.id = w.keeper_id
+           WHERE 1=1""" + w + " ORDER BY w.wh_code", a))
 
 
 @app.route("/api/suppliers")
@@ -746,6 +759,20 @@ def _body():
     return request.get_json(silent=True) or request.form
 
 
+def _keeper_id(b):
+    """解析“负责库管员”字段：空 = 不指定；非空则必须是库管员账号。"""
+    v = b.get("keeper_id")
+    if v in (None, "", "0", 0):
+        return None
+    kid = int(v)
+    row = db.query_one(
+        """SELECT u.id FROM sys_user u JOIN sys_role r ON r.id = u.role_id
+           WHERE u.id = %s AND r.role_code = 'keeper'""", (kid,))
+    if not row:
+        raise ValueError("keeper_id")
+    return kid
+
+
 def _dec(v, name, default=None):
     if v in (None, ""):
         if default is None:
@@ -803,6 +830,11 @@ def api_options():
                LEFT JOIN parts_category pc ON pc.id = c.parent_id
                ORDER BY COALESCE(pc.sort_no, c.sort_no), COALESCE(pc.id, c.id),
                         c.level, c.sort_no, c.id"""),
+        # 仓库表单里选“负责库管员”用
+        "keepers": db.query(
+            """SELECT u.id, u.real_name FROM sys_user u
+               JOIN sys_role r ON r.id = u.role_id
+               WHERE r.role_code = 'keeper' AND u.status = 1 ORDER BY u.id"""),
     })
 
 
@@ -816,10 +848,16 @@ def api_warehouse_create():
     if not code or not name:
         return fail("仓库编码和仓库名称必填")
     try:
+        keeper_id = _keeper_id(b)
+    except ValueError:
+        return fail("负责库管员不存在或不是库管员角色")
+    try:
         db.execute(
-            "INSERT INTO warehouse(wh_code, wh_name, address, status, remark) VALUES(%s,%s,%s,%s,%s)",
+            """INSERT INTO warehouse(wh_code, wh_name, address, status, keeper_id, remark)
+               VALUES(%s,%s,%s,%s,%s,%s)""",
             (code, name, (b.get("address") or "").strip() or None,
-             _int(b.get("status"), "status", 1), (b.get("remark") or "").strip() or None))
+             _int(b.get("status"), "status", 1), keeper_id,
+             (b.get("remark") or "").strip() or None))
     except Exception as e:
         return fail(_friendly(e))
     return ok(None, "仓库已新增")
@@ -840,11 +878,17 @@ def api_warehouse_edit(wid):
     if not name:
         return fail("仓库名称必填")
     try:
+        keeper_id = _keeper_id(b)
+    except ValueError:
+        return fail("负责库管员不存在或不是库管员角色")
+    try:
         db.execute(
-            """UPDATE warehouse SET wh_code=%s, wh_name=%s, address=%s, status=%s, remark=%s
+            """UPDATE warehouse SET wh_code=%s, wh_name=%s, address=%s, status=%s,
+                      keeper_id=%s, remark=%s
                WHERE id=%s""",
             ((b.get("wh_code") or "").strip(), name, (b.get("address") or "").strip() or None,
-             _int(b.get("status"), "status", 1), (b.get("remark") or "").strip() or None, wid))
+             _int(b.get("status"), "status", 1), keeper_id,
+             (b.get("remark") or "").strip() or None, wid))
     except Exception as e:
         return fail(_friendly(e))
     return ok(None, "仓库已保存")

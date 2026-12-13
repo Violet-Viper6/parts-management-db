@@ -47,7 +47,7 @@ BEGIN
   DECLARE v_before DECIMAL(14,2) DEFAULT 0;
   DECLARE v_after  DECIMAL(14,2) DEFAULT 0;
   DECLARE v_unfinished INT DEFAULT 0;
-  DECLARE v_op_wh INT UNSIGNED DEFAULT NULL;
+  DECLARE v_wh_ok INT DEFAULT 0;
   DECLARE v_op_role VARCHAR(32) DEFAULT NULL;
   DECLARE v_wh_status TINYINT DEFAULT NULL;
   DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;
@@ -57,10 +57,14 @@ BEGIN
   END IF;
 
   -- 行级校验（防绕过接口直接 CALL）：库管员只能往自己负责的仓入库
-  SELECT u.warehouse_id, rr.role_code INTO v_op_wh, v_op_role
+  SELECT rr.role_code INTO v_op_role
     FROM sys_user u JOIN sys_role rr ON rr.id = u.role_id WHERE u.id = p_operator;
-  IF v_op_role = 'keeper' AND (v_op_wh IS NULL OR v_op_wh <> p_warehouse_id) THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '库管员只能操作自己负责的仓库';
+  IF v_op_role = 'keeper' THEN
+    SELECT COUNT(*) INTO v_wh_ok FROM warehouse
+      WHERE id = p_warehouse_id AND keeper_id = p_operator;
+    IF v_wh_ok = 0 THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '库管员只能操作自己负责的仓库';
+    END IF;
   END IF;
   SELECT status INTO v_wh_status FROM warehouse WHERE id = p_warehouse_id;
   IF v_wh_status IS NULL OR v_wh_status <> 1 THEN
@@ -117,7 +121,7 @@ BEGIN
   DECLARE v_part INT UNSIGNED DEFAULT NULL;
   DECLARE v_need DECIMAL(14,2) DEFAULT 0;
   DECLARE v_stock DECIMAL(14,2) DEFAULT 0;
-  DECLARE v_op_wh INT UNSIGNED DEFAULT NULL;
+  DECLARE v_wh_ok INT DEFAULT 0;
   DECLARE v_op_role VARCHAR(32) DEFAULT NULL;
   DECLARE v_wh_status TINYINT DEFAULT NULL;
   DECLARE done INT DEFAULT 0;
@@ -138,10 +142,14 @@ BEGIN
   END IF;
 
   -- 行级校验：库管员只能发自己仓的单
-  SELECT u.warehouse_id, rr.role_code INTO v_op_wh, v_op_role
+  SELECT rr.role_code INTO v_op_role
     FROM sys_user u JOIN sys_role rr ON rr.id = u.role_id WHERE u.id = p_reviewer;
-  IF v_op_role = 'keeper' AND (v_op_wh IS NULL OR v_op_wh <> v_wh) THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '库管员只能操作自己负责的仓库';
+  IF v_op_role = 'keeper' THEN
+    SELECT COUNT(*) INTO v_wh_ok FROM warehouse
+      WHERE id = v_wh AND keeper_id = p_reviewer;
+    IF v_wh_ok = 0 THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '库管员只能操作自己负责的仓库';
+    END IF;
   END IF;
   SELECT status INTO v_wh_status FROM warehouse WHERE id = v_wh;
   IF v_wh_status IS NULL OR v_wh_status <> 1 THEN
@@ -194,7 +202,7 @@ BEGIN
   DECLARE v_part INT UNSIGNED DEFAULT NULL;
   DECLARE v_qty DECIMAL(14,2) DEFAULT 0;
   DECLARE v_stock DECIMAL(14,2) DEFAULT 0;
-  DECLARE v_op_wh INT UNSIGNED DEFAULT NULL;
+  DECLARE v_wh_ok INT DEFAULT 0;
   DECLARE v_op_role VARCHAR(32) DEFAULT NULL;
   DECLARE v_wh_status TINYINT DEFAULT NULL;
   DECLARE done INT DEFAULT 0;
@@ -218,10 +226,14 @@ BEGIN
   END IF;
 
   -- 行级校验：库管员只能冲销自己仓的单
-  SELECT u.warehouse_id, rr.role_code INTO v_op_wh, v_op_role
+  SELECT rr.role_code INTO v_op_role
     FROM sys_user u JOIN sys_role rr ON rr.id = u.role_id WHERE u.id = p_operator;
-  IF v_op_role = 'keeper' AND (v_op_wh IS NULL OR v_op_wh <> v_wh) THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '库管员只能操作自己负责的仓库';
+  IF v_op_role = 'keeper' THEN
+    SELECT COUNT(*) INTO v_wh_ok FROM warehouse
+      WHERE id = v_wh AND keeper_id = p_operator;
+    IF v_wh_ok = 0 THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '库管员只能操作自己负责的仓库';
+    END IF;
   END IF;
   SELECT status INTO v_wh_status FROM warehouse WHERE id = v_wh;
   IF v_wh_status IS NULL OR v_wh_status <> 1 THEN
@@ -266,7 +278,7 @@ CREATE PROCEDURE sp_adjust_stock(
 BEGIN
   DECLARE v_before DECIMAL(14,2) DEFAULT 0;
   DECLARE v_diff DECIMAL(14,2) DEFAULT 0;
-  DECLARE v_op_wh INT UNSIGNED DEFAULT NULL;
+  DECLARE v_wh_ok INT DEFAULT 0;
   DECLARE v_op_role VARCHAR(32) DEFAULT NULL;
   DECLARE v_wh_status TINYINT DEFAULT NULL;
   DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;
@@ -276,10 +288,14 @@ BEGIN
   END IF;
 
   -- 行级校验：库管员只能盘点自己负责的仓
-  SELECT u.warehouse_id, rr.role_code INTO v_op_wh, v_op_role
+  SELECT rr.role_code INTO v_op_role
     FROM sys_user u JOIN sys_role rr ON rr.id = u.role_id WHERE u.id = p_operator;
-  IF v_op_role = 'keeper' AND (v_op_wh IS NULL OR v_op_wh <> p_warehouse) THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '库管员只能操作自己负责的仓库';
+  IF v_op_role = 'keeper' THEN
+    SELECT COUNT(*) INTO v_wh_ok FROM warehouse
+      WHERE id = p_warehouse AND keeper_id = p_operator;
+    IF v_wh_ok = 0 THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '库管员只能操作自己负责的仓库';
+    END IF;
   END IF;
   SELECT status INTO v_wh_status FROM warehouse WHERE id = p_warehouse;
   IF v_wh_status IS NULL OR v_wh_status <> 1 THEN

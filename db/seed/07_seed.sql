@@ -87,11 +87,16 @@ INSERT INTO supply(supplier_id, part_id, effective_date, supply_price, lead_time
 -- 与 server/security.py 的 verify_password 对应（应用侧实现，不依赖 MySQL 函数）。
 INSERT INTO sys_user(username, password_hash, real_name, role_id, warehouse_id, status) VALUES
 ('admin','pbkdf2_sha256$120000$590889b7890b5fb7ccc984c5256a53e3$15ea1f7782486815f9e1fd2f58eef98d8e07de069d6afcc45a3f0757e7a9d3fa','管理员',1,NULL,1),
-('keeper1','pbkdf2_sha256$120000$1443fed16d62c51e25440ede768b4fe3$91a1f00c18a2a144cb0ad86604b5834d667177976ca3e8da9ed1a29973b58c3b','库管A',2,1,1),
-('keeper2','pbkdf2_sha256$120000$dd6870a1d16e01db96184620deb882ba$f1b230ec49a1568b8a8d96023cc6f4b893bbb05088ab01a8dd178e8170422dea','库管B',2,2,1),
+('keeper1','pbkdf2_sha256$120000$1443fed16d62c51e25440ede768b4fe3$91a1f00c18a2a144cb0ad86604b5834d667177976ca3e8da9ed1a29973b58c3b','库管A',2,NULL,1),
+('keeper2','pbkdf2_sha256$120000$dd6870a1d16e01db96184620deb882ba$f1b230ec49a1568b8a8d96023cc6f4b893bbb05088ab01a8dd178e8170422dea','库管B',2,NULL,1),
 ('buyer1','pbkdf2_sha256$120000$818a77f1064e29f5ff51c27a5cee941d$08c48b493598e33351807c6ddc9e29fe9177357820cca72409041638c4d228be','采购A',3,NULL,1),
 ('req1','pbkdf2_sha256$120000$3667d22476578bceee872ffaf2d55952$39c195f57c92e9d68dc2b4cf01212d87908d1492e5fb047c730fb411eff7f346','领料A',4,1,1),
 ('sup1','pbkdf2_sha256$120000$89fffad93052f25f54bb5052f3a221a6$7a6659283206023b828df83d73b03e156b01959df04cf592fac5307dd06f8381','主管',5,NULL,1);
+
+-- 仓库负责库管员：keeper1 负责一号库 + 三号库（演示"一人多仓"），keeper2 负责二号库
+UPDATE warehouse SET keeper_id = 2 WHERE id = 1;
+UPDATE warehouse SET keeper_id = 2 WHERE id = 3;
+UPDATE warehouse SET keeper_id = 3 WHERE id = 2;
 
 -- ---------------- BOM / AI 样例 ----------------
 -- 11=固态继电器(成品) 5=继电器12V 6=继电器24V 7=1.5mm²导线 10=2.5mm²导线

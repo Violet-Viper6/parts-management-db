@@ -68,7 +68,7 @@
 | `POST /api/login` | 无 | `username`、`password` | `user{id,real_name,role_code,role_name,username,warehouse_id,wh_name}` | `sys_user`、`sys_role` |
 | `GET /api/me` | 登录 | — | 当前用户 + `perms`（可见模块）+ `wperms`（写权限）+ `scope` | 同上 |
 | `GET /api/health` | 无 | — | `{mysql, parts}`（库版本、零件数），用于探活 | 无 |
-| `GET /api/options` | 登录 | — | 启用中的零件 / 仓库 / 供应商 / 类别，供表单下拉；**库管员的仓库下拉只给自己的仓**（含已停用的，便于知道自己归属） | `part`、`warehouse`、`supplier`、`parts_category` |
+| `GET /api/options` | 登录 | — | 启用中的零件 / 仓库 / 供应商 / 类别，供表单下拉；**库管员的仓库下拉=自己负责的仓（可多个，含已停用）**；另返回 `keepers`（可选负责人的库管员列表） | `part`、`warehouse`、`supplier`、`parts_category`、`sys_user` |
 
 > `/api/options` 故意只要登录权限：生产领料人也要建领用单，必须能拿到零件和仓库下拉。
 
@@ -89,9 +89,9 @@
 | `GET /api/categories` | 登录 | `sort`、`dir`（可选） | 数组；两级树，二级紧跟其父级返回。`sort ∈ {code,name,sort}`：**只在同级之间排序**——一级排一级的、二级仍紧跟自己的父级，不会把树拉平；不传 `sort` 时按「父级排序号 → 一级 → 组内排序号」成组返回 |
 | `POST /api/categories` | 写权限:master.write | `level`、`parent_id`、编码、名称、`sort_no` | 一级不能有父、二级必须有父 |
 | `PUT/DELETE /api/categories/<id>` | 写权限:master.write | — | 有子类或有零件时拒绝删除 |
-| `GET /api/warehouses` | 登录 | — | 数组；**库管员只返回自己绑定的仓；领料人只返回启用仓**，其他角色返回全部 |
-| `POST /api/warehouses` | 写权限:master.write | 编码、名称、地址、状态 | — |
-| `PUT/DELETE /api/warehouses/<id>` | 写权限:master.write | — | 被库存/单据引用时拒绝删除 |
+| `GET /api/warehouses` | 登录 | — | 数组；**库管员只返回自己负责的仓（可多个）；领料人只返回启用仓**，其他角色返回全部；含 `keeper_id`、`keeper_name` |
+| `POST /api/warehouses` | 写权限:master.write | 编码、名称、地址、状态、`keeper_id`（负责库管员，可空） | 一个仓一个负责人；`keeper_id` 必须是库管员账号 |
+| `PUT/DELETE /api/warehouses/<id>` | 写权限:master.write | 同上 | 被库存/单据引用时拒绝删除 |
 | `GET /api/suppliers` | 模块:master | — | 数组（含联系人、电话、信用等级） |
 | `POST /api/suppliers` | 写权限:master.write | 编码、名称、联系人、信用等级(1–5) | — |
 | `PUT/DELETE /api/suppliers/<id>` | 写权限:master.write | — | 有供应价/采购单时拒绝删除 |
@@ -154,7 +154,7 @@
 
 > 用户已明确：**所有涉及 AI 的模块与文档都不在本项目排期内**，属于全部开发与答辩结束后才考虑的扩展。页面现在只显示"开发中"占位，接口保留只为证明"表结构和只读边界已经留好"。
 
-> **行级仓库范围**：MySQL 8.0 没有行级权限（RLS），范围由应用层统一拼 `WHERE warehouse_id IN (...)`（`keeper_wh_ids` / `wh_scope` / `wh_allowed`），覆盖库存、预警、盘点、入库、领用列表/详情/创建、仓库列表、下拉、总览与 AI 只读样例；四个库存过程（入库 / 发料 / 冲销 / 盘点）再按操作人角色和仓库做一次校验，绕过接口直接 `CALL` 也会被拒。**库管员已确认按单仓绑定**（一人一仓）；**领料人可读所有启用仓的库存（只读）**；**停用仓全局只读**，任何角色都不能再操作。
+> **行级仓库范围**：MySQL 8.0 没有行级权限（RLS），范围由应用层统一拼 `WHERE warehouse_id IN (...)`（`keeper_wh_ids` 按 `warehouse.keeper_id` 查当前库管员负责的仓，支持一人多仓），覆盖库存、预警、盘点、入库、领用列表/详情/创建、仓库列表、下拉、总览与 AI 只读样例；四个库存过程（入库 / 发料 / 冲销 / 盘点）再按操作人角色和仓库做一次校验，绕过接口直接 `CALL` 也会被拒。**一个仓库只有一个负责库管员，一个库管员可以负责多个仓库**；**领料人可读所有启用仓的库存（只读）**；**停用仓全局只读**。
 
 ---
 

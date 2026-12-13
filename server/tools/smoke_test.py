@@ -270,6 +270,24 @@ def main():
     st, j = c4.call("GET", "/api/requisitions/2")
     check("库管员看别人仓领用单=404", st == 404, j.get("msg"))
 
+    # 一人多仓：种子 keeper1 负责一号库 + 三号库（三号库停用）
+    c5 = Client()
+    st, j = c5.login("keeper1")
+    check("keeper1 登录(多仓)", st == 200 and j["code"] == 0, j)
+    st, j = c5.call("GET", "/api/options")
+    check("keeper1 下拉仓库=1、3", sorted(w["id"] for w in j["data"]["warehouses"]) == [1, 3],
+          [w["id"] for w in j["data"]["warehouses"]])
+    st, j = c5.call("GET", "/api/warehouses")
+    check("keeper1 仓库列表=1、3", sorted(w["id"] for w in j["data"]) == [1, 3],
+          [w["id"] for w in j["data"]])
+    st, j = c5.call("GET", "/api/stock")
+    check("keeper1 库存=一号库", sorted({r["warehouse_id"] for r in j["data"]["rows"]}) == [1],
+          sorted({r["warehouse_id"] for r in j["data"]["rows"]}))
+    st, j = c5.call("POST", "/api/stock/check", {"warehouse_id": 3, "part_id": 1, "new_qty": 1})
+    check("keeper1 停用仓盘点被拒(403)", st == 403, j.get("msg"))
+    st, j = c5.call("POST", "/api/stock/check", {"warehouse_id": 2, "part_id": 6, "new_qty": 1})
+    check("keeper1 操作别人仓被拒(403)", st == 403, j.get("msg"))
+
     # 停用仓只读：任何角色都不能再操作（种子 3 号库是停用状态）
     st, j = c.call("POST", "/api/stock/check", {"warehouse_id": 3, "part_id": 1, "new_qty": 1})
     check("停用仓不能盘点(403)", st == 403, j.get("msg"))

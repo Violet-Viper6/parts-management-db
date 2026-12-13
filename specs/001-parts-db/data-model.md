@@ -43,7 +43,8 @@
 | 联系 | 参与实体 | 基数 | 落地方式 |
 | --- | --- | --- | --- |
 | 拥有 | 角色 — 用户 | 1:n | `sys_user.role_id` |
-| 归属 | 仓库 — 用户（库管员） | 1:n | `sys_user.warehouse_id`（可空，主管/管理员为空表示看全部） |
+| 归属 | 仓库 — 用户（库管员） | 1:n | `warehouse.keeper_id`（一个仓一个负责人；一个库管员可负责多个仓） |
+| 默认仓 | 仓库 — 用户 | 1:n | `sys_user.warehouse_id`（可空；给领料人做默认发料仓，不用于库管员范围） |
 | 分类 | 零件类别 — 零件类别（上级） | 1:n 自关联 | `parts_category.parent_id` |
 | 包含 | 零件类别 — 零件 | 1:n | `part.category_id` |
 | 存放 | 仓库 — 零件（库存） | **m:n** | 用 `part_stock`（仓库×零件，带数量） |
@@ -74,7 +75,7 @@
 `PK id` ｜ `UK role_code` ｜ role_name ｜ description ｜ created_at
 
 **warehouse** 仓库
-`PK id` ｜ `UK wh_code` ｜ wh_name ｜ address ｜ status ｜ remark ｜ created_at
+`PK id` ｜ `UK wh_code` ｜ wh_name ｜ address ｜ status ｜ `FK keeper_id→sys_user(可空)` ｜ remark ｜ created_at
 
 **sys_user** 用户
 `PK id` ｜ `UK username` ｜ password_hash ｜ real_name ｜ `FK role_id→sys_role` ｜ `FK warehouse_id→warehouse(可空)` ｜ phone ｜ status ｜ created_at ｜ updated_at
@@ -143,7 +144,8 @@
 | 外键位置 | 指向 | ON DELETE | 理由 |
 | --- | --- | --- | --- |
 | `sys_user.role_id` | sys_role | RESTRICT | 有用户的角色不许删 |
-| `sys_user.warehouse_id` | warehouse | SET NULL | 仓库没了，用户变「不限仓」 |
+| `sys_user.warehouse_id` | warehouse | SET NULL | 默认仓没了，建单时自己选仓 |
+| `warehouse.keeper_id` | sys_user | SET NULL | 库管员账号删了，仓库变「暂未指定负责人」 |
 | `part.category_id` | parts_category | RESTRICT | 有零件的类别不许删 |
 | `parts_category.parent_id` | 自表 | RESTRICT | 有子类的父类不许删 |
 | `part_stock.*` | warehouse/part | RESTRICT | 有库存不许删主数据 |
@@ -225,14 +227,15 @@
 | 15 | ai_request_log | id | 1 | scene_code |
 | 16 | ai_suggestion | id | 2 | confidence 0~1；review_status |
 
-## 11. 设计取舍说明（阶段 2 拍板的 4 点）
+## 11. 设计取舍说明（含 2026-12-13 的多仓修正）
 
 1. **类别树用自关联 `parent_id`**：比「写死两级字段」更标准，将来扩到三级也不用改表。
 2. **库存 `part_stock` 按「仓库×零件」一条**，主键外另加 `UNIQUE(warehouse_id, part_id)`，保证不重复。
 3. **供应价用"价格记录"而不是"价格版本"**：`supply` 用 `(supplier_id, part_id, effective_date)` 做主键，保证"同一供应商×零件×日期"不重复；同一组合可以有多个不同日期的记录，用来留报价历史。**系统不做"哪条是当前价"的判断**——那需要截止日期和区间校验，这一版没做，取哪条由人决定。早期文档写的"版本化、取最新生效那行"已按 2026-12-10 的决定作废（见 ADR-021）。
 4. **单据状态用 `ENUM`**：`requisition.status ∈ {待审核, 已驳回, 已发料, 已冲销}`（四种：驳回归"不记账的作废"，冲销归"发料后整单退回"，见 ADR-023）；`purchase_order.status ∈ {草稿, 已下单, 部分到货, 已到货, 已取消, 已拒收}`（模板未规定，按"支持部分到货 + 整单拒收"细化）。直观、能防乱填。
+5. **"仓库档案与库管员绑定，支持多仓"落在 `warehouse.keeper_id`**：一个仓库指定一个负责库管员，一个库管员可以负责多个仓库（`warehouse` 里多行指向同一 `sys_user`）。不新增关联表，保持 16 张表与报告 4.2 的编号不变；`sys_user.warehouse_id` 退化为"默认发料仓"，只给领料人用，不再承担库管员范围判断。见 ADR-025。
 
-> **实施状态（2026-12-10 已实施）**：上面两种枚举与 `领用退回` 已经写进 `db/schema/01_schema.sql`（末尾追加，只改元数据），并新增 `purchase_order.reject_reason/rejected_by/rejected_at` 三列、`requisition.reverse_by/reverse_time` 两列及两个外键；`sp_reverse_requisition` 已建、`04_trigger.sql` 已补 `已驳回`。全量脚本重灌 `exit=0`，冒烟 83 项全过。
+> **实施状态（2026-12-13 已实施）**：枚举与 `领用退回`、`sp_reverse_requisition`、触发器补 `已驳回`、`purchase_order.reject_reason/rejected_by/rejected_at`、`requisition.reverse_by/reverse_time` 均已在 `01_schema.sql`；`warehouse.keeper_id` 及外键也已加入。全量脚本重灌 `exit=0`，冒烟 89 项全过。
 
 > 若你对以上任一点有不同意见，告诉我，改完再定稿。默认按本方案进入阶段 3。
 

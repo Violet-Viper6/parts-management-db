@@ -37,7 +37,7 @@ WRITE_PERMS = {
 ROLE_SCOPE = {
     "admin":      "全部仓库",
     "supervisor": "全部仓库",
-    "keeper":     "本人所辖仓",
+    "keeper":     "本人负责的仓库（可多个）",
     "buyer":      "全部供应商",
     "requester":  "本人单据",
 }

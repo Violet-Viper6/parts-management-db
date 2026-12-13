@@ -54,7 +54,8 @@ CREATE TABLE warehouse (
   wh_code    VARCHAR(20)  NOT NULL COMMENT '仓库编码',
   wh_name    VARCHAR(100) NOT NULL COMMENT '仓库名称',
   address    VARCHAR(255) NULL COMMENT '仓库地址',
-  status     TINYINT      NOT NULL DEFAULT 1 COMMENT '状态:1启用 0停用',
+  status     TINYINT      NOT NULL DEFAULT 1 COMMENT '状态:1启用 0停用(停用仓只读)',
+  keeper_id  INT UNSIGNED NULL COMMENT '负责库管员ID(一个仓一个负责人;一个库管员可负责多仓)',
   remark     VARCHAR(255) NULL COMMENT '备注',
   created_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   PRIMARY KEY (id),
@@ -69,7 +70,7 @@ CREATE TABLE sys_user (
   password_hash VARCHAR(255) NOT NULL COMMENT '密码哈希(加盐)',
   real_name     VARCHAR(50)  NULL COMMENT '真实姓名',
   role_id       INT UNSIGNED NOT NULL COMMENT '角色ID',
-  warehouse_id  INT UNSIGNED NULL COMMENT '所属仓库(库管员绑定);NULL表示不限仓',
+  warehouse_id  INT UNSIGNED NULL COMMENT '默认仓(领料人发料用);库管员的范围由 warehouse.keeper_id 决定',
   phone         VARCHAR(30)  NULL COMMENT '电话',
   email         VARCHAR(100) NULL COMMENT '邮箱',
   status        TINYINT      NOT NULL DEFAULT 1 COMMENT '状态:1启用 0停用',
@@ -83,6 +84,11 @@ CREATE TABLE sys_user (
   CONSTRAINT fk_user_wh   FOREIGN KEY (warehouse_id) REFERENCES warehouse (id) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT chk_user_status CHECK (status IN (0,1))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='用户表';
+
+-- 仓库的“负责库管员”外键：warehouse 比 sys_user 先建，所以放在这里补 FK
+ALTER TABLE warehouse
+  ADD CONSTRAINT fk_wh_keeper FOREIGN KEY (keeper_id) REFERENCES sys_user (id)
+  ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- =====================================================================
 -- 二、主数据
