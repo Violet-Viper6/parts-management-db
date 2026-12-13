@@ -26,11 +26,17 @@ ROLE_MODULES = {
 # 写权限（比"能看"更细一层）
 WRITE_PERMS = {
     "master.write":       {"admin"},
+    "supply.write":       {"admin", "buyer"},  # 只开放供应价，不放开其他主数据
     "purchase.receive":   {"admin", "keeper", "buyer"},
     "purchase.create":    {"admin", "buyer"},
     "requisition.approve": {"admin", "supervisor"},
     "requisition.create":  {"admin", "keeper", "requester"},
     "stock.check":        {"admin", "keeper"},
+}
+
+# 数据可见权限（不是写权限）；由后端返回给页面驱动显隐。
+DATA_PERMS = {
+    "stock_log.read": {"admin", "supervisor", "keeper"},
 }
 
 # 数据范围（写进欢迎页，也是应用层 WHERE 的依据）
@@ -75,8 +81,23 @@ def modules_of(role_code):
     return ROLE_MODULES.get(role_code, [])
 
 
+def has_perm(perm, role_code):
+    """统一功能/数据权限入口；模块可见性仍由 modules_of 单独判断。"""
+    roles = WRITE_PERMS.get(perm)
+    if roles is None:
+        roles = DATA_PERMS.get(perm, set())
+    return role_code in roles
+
+
 def can_write(perm, role_code):
-    return role_code in WRITE_PERMS.get(perm, set())
+    """兼容旧调用名；新代码优先用 has_perm。"""
+    return has_perm(perm, role_code)
+
+
+def capabilities_of(role_code):
+    """返回给前端的全部动作权限，包括 supply.write / stock_log.read。"""
+    all_perms = set(WRITE_PERMS) | set(DATA_PERMS)
+    return sorted(p for p in all_perms if has_perm(p, role_code))
 
 
 def labels(role_code):

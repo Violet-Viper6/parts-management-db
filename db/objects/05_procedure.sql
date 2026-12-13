@@ -50,6 +50,7 @@ BEGIN
   DECLARE v_wh_ok INT DEFAULT 0;
   DECLARE v_op_role VARCHAR(32) DEFAULT NULL;
   DECLARE v_wh_status TINYINT DEFAULT NULL;
+  DECLARE v_po_status VARCHAR(16) DEFAULT NULL;
   DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;
 
   IF p_qty <= 0 THEN
@@ -72,6 +73,16 @@ BEGIN
   END IF;
 
   START TRANSACTION;
+
+  -- 单据状态机：只有已下单/部分到货能继续收货；草稿、已取消、已拒收、已到货均拒绝。
+  SELECT COUNT(*) INTO v_cnt FROM purchase_order WHERE id = p_order_id;
+  IF v_cnt = 0 THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '采购单不存在';
+  END IF;
+  SELECT status INTO v_po_status FROM purchase_order WHERE id = p_order_id FOR UPDATE;
+  IF v_po_status NOT IN ('已下单','部分到货') THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '只有已下单或部分到货的采购单才能入库';
+  END IF;
 
   SELECT COUNT(*) INTO v_cnt FROM purchase_item WHERE order_id = p_order_id AND part_id = p_part_id;
   IF v_cnt = 0 THEN
@@ -96,7 +107,7 @@ BEGIN
   SELECT COUNT(*) INTO v_unfinished FROM purchase_item
     WHERE order_id = p_order_id AND received_qty < quantity;
   IF v_unfinished = 0 THEN
-    UPDATE purchase_order SET status = '已到货' WHERE id = p_order_id AND status <> '已取消';
+    UPDATE purchase_order SET status = '已到货' WHERE id = p_order_id AND status IN ('已下单','部分到货');
   ELSE
     UPDATE purchase_order SET status = '部分到货' WHERE id = p_order_id AND status IN ('已下单','部分到货');
   END IF;

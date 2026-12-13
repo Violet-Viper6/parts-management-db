@@ -1,5 +1,6 @@
-# 前端接口契约（ui-plan.md）v2.1
+# 前端接口契约（ui-plan.md）v2.2
 
+> **v2.2（2026-12-14）**：新增独立 `supply.write` 与 `stock_log.read`；落地五角色流水矩阵、领用单相关流水、类别严格两级、编码类别前缀、采购终态入库拦截；新增 `idx_log_time(log_time,id)`。
 > **v2.1（2026-12-14）**：按 ADR-026 补入 BOM 展开、慢动预警、类别消耗、资金指标、领用缺件提示与采购自动带价；验收以 `docs/需求逐句验收矩阵.md` 为准。
 > **v2.0 重写说明（2026-12-10）**：本版**以现有实现为准**，从这一版起作为后续开发的契约。
 > 写它的原因：v1.0（阶段 3）是按"每个功能一个页面"设想的，里面有三条和实现不一致——18 个独立页面路由、列表接口支持 `page/size`、供应价列表含 `is_latest`。
@@ -77,19 +78,19 @@
 
 | 方法与路径 | 权限 | 关键入参 | 出参 | 依赖 |
 | --- | --- | --- | --- | --- |
-| `GET /api/dashboard/summary` | 模块:dashboard | `ym`（可选，默认本月） | 库存总值、低于安全库存条数、待审核领用数、本月消耗额、最近流水、Top 消耗、月度消耗；**库管员所有数字与清单都限定在自己的仓；领料人只看启用仓的库存类指标、待办只算自己的单** | `v_part_stock`、`v_stock_value`、`v_consumption_monthly`、`stock_log`、`requisition` |
+| `GET /api/dashboard/summary` | 模块:dashboard | `ym`（可选，默认本月） | 库存总值、预警、待办、消耗、最近流水等；`flow_allowed` 决定流水面板是否锁定；管理员看全部仓，主管仅启用仓，库管员仅本人仓，采购员/领料人 `flow=[]`；管理员显示真实姓名，主管/库管只显示 username | `v_part_stock`、`v_stock_value`、`v_consumption_monthly`、`stock_log`、`requisition` |
 
 ### 3.3 基础数据（master）
 
 | 方法与路径 | 权限 | 关键入参 | 说明 |
 | --- | --- | --- | --- |
 | `GET /api/parts` | 模块:master | `keyword`（编码/名称模糊）、`category_id`、`sort`、`dir` | 数组；`sort` 只接受白名单 `code / name / cat / safety / unit_price / updated`；默认按编码升序；上限 200，带 `X-Total` |
-| `POST /api/parts` | 写权限:master.write | 编码、名称、类别、单位、安全库存、参考单价、状态 | 编码重复被唯一索引拒绝；新编码须为大写字母/数字/短横线且以数字流水号结尾 |
-| `PUT /api/parts/<id>` | 写权限:master.write | 同上 | 改编码时同样校验格式；历史手工编码保持原值时允许改其他字段 |
+| `POST /api/parts` | 写权限:master.write | 编码、名称、类别、单位、安全库存、参考单价、状态 | 编码唯一；须为 `所选类别编码-数字流水号`，大写字母/数字/短横线 |
+| `PUT /api/parts/<id>` | 写权限:master.write | 同上 | 改编码或换类别时校验完整规则；历史编码和类别均不变时允许改其他字段 |
 | `DELETE /api/parts/<id>` | 写权限:master.write | — | 被库存或单据引用时拒绝，应改"停用" |
 | `GET /api/categories` | 登录 | `sort`、`dir`（可选） | 数组；两级树，二级紧跟其父级返回。`sort ∈ {code,name,sort}`：**只在同级之间排序**——一级排一级的、二级仍紧跟自己的父级，不会把树拉平；不传 `sort` 时按「父级排序号 → 一级 → 组内排序号」成组返回 |
-| `POST /api/categories` | 写权限:master.write | `level`、`parent_id`、编码、名称、`sort_no` | 一级不能有父、二级必须有父 |
-| `PUT/DELETE /api/categories/<id>` | 写权限:master.write | — | 有子类或有零件时拒绝删除 |
+| `POST /api/categories` | 写权限:master.write | `level`、`parent_id`、编码、名称、`sort_no` | 一级不能有父；二级必须有一级父级；禁止第三级 |
+| `PUT/DELETE /api/categories/<id>` | 写权限:master.write | — | 二级父级仍须是一级；有子类者不能降为二级；有子类或零件时拒绝删除 |
 | `GET /api/warehouses` | 登录 | — | 数组；**库管员只返回自己负责的仓（可多个）；领料人只返回启用仓**，其他角色返回全部；含 `keeper_id`、`keeper_name` |
 | `POST /api/warehouses` | 写权限:master.write | 编码、名称、地址、状态、`keeper_id`（负责库管员，可空） | 一个仓一个负责人；`keeper_id` 必须是库管员账号 |
 | `PUT/DELETE /api/warehouses/<id>` | 写权限:master.write | 同上 | 被库存/单据引用时拒绝删除 |
@@ -97,8 +98,8 @@
 | `POST /api/suppliers` | 写权限:master.write | 编码、名称、联系人、信用等级(1–5) | — |
 | `PUT/DELETE /api/suppliers/<id>` | 写权限:master.write | — | 有供应价/采购单时拒绝删除 |
 | `GET /api/supplies` | 模块:master | `keyword`（零件编码/名称/供应商）、`part_id`、`sort`、`dir` | 数组；`sort` 白名单 `code / supplier / price / date / lead / moq`；默认"零件编码 → 供应商 → 价格记录日期倒序"；上限 300，带 `X-Total` |
-| `POST /api/supplies` | 写权限:master.write | `supplier_id`、`part_id`、`effective_date`、`supply_price`、`lead_time_days`、`min_order_qty` | 同一供应商×零件×日期只能有一条（主键约束） |
-| `DELETE /api/supplies/<sid>/<pid>/<eff>` | 写权限:master.write | — | 按"供应商 + 零件 + 价格记录日期"三个键删一条 |
+| `POST /api/supplies` | 写权限:**supply.write**（管理员、采购员） | `supplier_id`、`part_id`、`effective_date`、`supply_price`、`lead_time_days`、`min_order_qty` | 同一供应商×零件×日期只能有一条；供应商与零件均须启用 |
+| `DELETE /api/supplies/<sid>/<pid>/<eff>` | 写权限:**supply.write**（管理员、采购员） | — | 按"供应商 + 零件 + 价格记录日期"三个键删一条；不授予其他主数据写权限 |
 | `GET /api/bom` | 模块:master | — | 数组；按父件分组返回，界面用 `rowspan` 合并父件单元格 |
 | `GET /api/bom/expand` | 登录（领料人也可查缺件） | `part_id`、`qty` | `{parent, qty, rows, shortage}`；递归展开全部层级，按零件汇总需求，对比启用仓可用量并计算缺口；只读 |
 | `POST /api/bom` | 写权限:master.write | `parent_part_id`、`component_part_id`、`qty` | 应用层做多级成环检测；父件=子件被 CHECK 拒绝 |
@@ -115,7 +116,7 @@
 | `GET /api/purchases/<id>` | 模块:purchase | — | `{head, items}`，明细含订购量/已收量 |
 | `POST /api/purchases` | 写权限:purchase.create | `supplier_id`、`items[{part_id,quantity,unit_price}]`、`expected_date`、`remark` | 主表+明细一个事务；单号 `PO+YYYYMMDD+3位`；同一零件在一张单里只能出现一次；单价为空/0 时取该供应商日期最新报价，返回 `no_quote` 提示未报价零件 |
 | `GET /api/supplies/quotes` | 模块:master | `supplier_id` | 返回该供应商对各零件的日期最新报价，供建单页选中供应商后自动填价 |
-| `POST /api/purchases/<id>/receive` | 写权限:purchase.receive | `part_id`、`warehouse_id`、`qty` | **调 `sp_receive_purchase`**：行锁 → 加库存 → 写「入库」流水 → 回写已收量 → 改单据状态；库管员只能入自己仓，**停用仓一律 403** |
+| `POST /api/purchases/<id>/receive` | 写权限:purchase.receive | `part_id`、`warehouse_id`、`qty` | **调 `sp_receive_purchase`**：先锁采购单并仅允许「已下单/部分到货」，再锁库存行 → 加库存 → 写「入库」流水 → 回写已收量 → 改状态；已取消/已拒收/草稿/已到货均拒绝；库管员只能入自己仓，**停用仓一律 403** |
 | `POST /api/purchases/<id>/cancel` | 写权限:purchase.create | — | 只有「草稿 / 已下单」且未到货过才能取消 |
 | `GET /api/supplies/compare?part_id=` | 模块:purchase | `part_id`（不传则取供应关系最多的零件） | `{part, rows}`，按价格升序，第一行标"最优" |
 
@@ -126,13 +127,13 @@
 | 方法与路径 | 权限 | 关键入参 | 说明 |
 | --- | --- | --- | --- |
 | `GET /api/requisitions` | 模块:requisition | — | `{rows:[...]}`，前 10 张；**领料人只看自己的单据；库管员只看自己仓的单据**（应用层拼 `WHERE`） |
-| `GET /api/requisitions/<id>` | 模块:requisition | — | `{head, items}`；明细含 `unit`（单位）；领料人看别人的单、库管员看别人仓的单都返回 404 |
+| `GET /api/requisitions/<id>` | 模块:requisition | — | `{head, items, logs}`；明细含单位；`logs` 只含本单流水：领料人必须本人单据且不返回操作人；管理员显示真实姓名，主管/库管显示 username；主管仍仅启用仓 |
 | `POST /api/requisitions` | 写权限:requisition.create | `warehouse_id`、`work_order_no`、`equipment_no`、`items[{part_id,quantity}]` | 单价取零件参考价做**快照**；实时查询所选仓可用库存，返回 `shortage` 缺件明细并在页面提示（申请阶段不拦截）；单号 `RQ+YYYYMMDD+3位`；状态「待审核」；库管员只能给自己仓建单（403），**停用仓拒绝** |
 | `POST /api/requisitions/<id>/approve` | 写权限:requisition.approve | — | **调 `sp_issue_requisition`**：逐行校验库存 → 行锁扣减 → 写「领用出库」流水 → 状态「已发料」；任一行不足则整单回滚；**停用仓拒绝** |
 | `POST /api/requisitions/<id>/reject` | 写权限:requisition.approve | — | 只允许「待审核」的单据；状态置「已驳回」（不记账的作废），**库存不动、不写流水** |
 | `POST /api/requisitions/<id>/reverse` | 写权限:requisition.approve | — | **调 `sp_reverse_requisition`**：只允许「已发料」，逐行行锁把库存加回 → 写「领用退回」流水 → 状态「已冲销」；整单全额、只能冲一次；**停用仓拒绝**（需先启用仓库） |
 
-> **状态语义（已实施）**：「已驳回」= 不记账的作废（待审核阶段驳回）；「已冲销」= 发料后整单退回（库存加回 + 写「领用退回」）。两者不再混用，见 ADR-023。
+> **状态语义（已实施）**：「已驳回」= 不记账的作废（待审核阶段驳回）；「已冲销」= 发料后整单退回（库存加回 + 写「领用退回」）。两者都是终态，均不得改回待审核。状态迁移仅允许待审核→已发料/已驳回、已发料→已冲销，见 ADR-023 与 2026-12-14 状态加固。
 
 ### 3.6 库存
 
@@ -141,6 +142,8 @@
 | `GET /api/stock` | 模块:stock | `keyword`、`warehouse_id`、`below_safety=1`、`sort`、`dir` | `{rows:[...]}` + `X-Total`；`sort` 白名单 `code/name/wh/cat/qty/safety/status`（服务端拼列，不接受任意串）；**库管员只能看到自己仓**（传别的仓=空）；**领料人可看所有启用仓，停用仓不返回**；上限 300 |
 | `GET /api/stock/alerts` | 模块:stock | `type=low|slow`、`days`（slow 默认 90） | `low` 为低于安全库存清单；`slow` 为超过天数未动碰（含从未动碰）且有库存的清单；**库管员只返回自己仓**；页面支持低安全线横幅与「慢动预警」 |
 | `POST /api/stock/check` | 写权限:stock.check | `warehouse_id`、`part_id`、`new_qty` | **调 `sp_adjust_stock`**：把账面改成实盘数，差额写「盘点调整」流水；新数量不能为负；库管员只能盘点自己仓，**停用仓一律 403** |
+
+> **流水可见唯一真源**：管理员=全部仓（含停用历史）；主管=全部启用仓；库管员=本人负责仓；采购员=无全局流水；领料人=无全局流水，但本人单据详情可看本单出入库且无操作人。面板由 `stock_log.read` 驱动，无权限显示锁定。流水字段为时间、零件编码/名称、变动类型、变动数量、操作人（按上述脱敏规则）。
 
 ### 3.7 报表
 
@@ -195,3 +198,4 @@
 | v1.0 | 2026-12-05 | 阶段 3 初版：18 个页面路由、`page/size` 分页、供应价含 `is_latest` | 当时按"每个功能一个页面"设想 |
 | v2.0 | 2026-12-10 | **按现有实现重写，v1 作废**：单页 + 面板；去掉分页；供应价改为"价格记录"；接口表按真实权限与返回形状重列 | 用户决定：以现有代码为准重写契约，作为后续开发依据 |
 | v2.1 | 2026-12-14 | 补 BOM 展开、慢动预警、类别消耗、资金指标、领用缺件提示、采购默认带价与编码校验契约 | ADR-026 逐句验收补齐功能缺口 |
+| v2.2 | 2026-12-14 | 独立供应价写权限、五角色流水矩阵、严格两级树、编码类别前缀、采购/领用终态加固 | 权限与 P0/P1 逻辑审计；见 ADR-027 |

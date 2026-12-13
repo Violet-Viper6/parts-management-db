@@ -82,6 +82,26 @@ def expect_sql_error(sql, args=None):
         return True
 
 
+def expect_reversed_reopen_error():
+    """在同一事务里把一张已发料单推进到已冲销，再尝试重开；最后回滚夹具。"""
+    stage = "prepare"
+    try:
+        with db.transaction() as conn, conn.cursor() as cur:
+            cur.execute("""SELECT id,status FROM requisition
+                           WHERE status IN ('已发料','已冲销') ORDER BY id LIMIT 1 FOR UPDATE""")
+            row = cur.fetchone()
+            if not row:
+                return False
+            rid = row["id"]
+            if row["status"] == "已发料":
+                cur.execute("UPDATE requisition SET status='已冲销' WHERE id=%s", (rid,))
+            stage = "reopen"
+            cur.execute("UPDATE requisition SET status='待审核' WHERE id=%s", (rid,))
+        return False
+    except Exception:
+        return stage == "reopen"
+
+
 def table_cols(t):
     return {r["COLUMN_NAME"] for r in db.query(
         """SELECT COLUMN_NAME FROM information_schema.COLUMNS
@@ -298,6 +318,36 @@ def main():
         multi_ok and n("""SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS
                           WHERE CONSTRAINT_SCHEMA=DATABASE() AND CONSTRAINT_NAME='fk_wh_keeper'""") == 1)
 
+    # 库存流水可见矩阵：后端既控制面板权限，也控制实际返回的数据行。
+    flows = {}
+    for name, cli in (("admin", ca), ("supervisor", cs), ("keeper", ck), ("buyer", cb), ("requester", cr)):
+        flows[name] = cli.call("GET", "/api/dashboard/summary")[1]["data"]
+    chk("AC-2.1-12a", "流水：管理员可读全部仓（含停用仓历史）",
+        flows["admin"]["flow_allowed"] is True and len(flows["admin"]["flow"]) > 0)
+    chk("AC-2.1-12b", "流水：主管只读启用仓",
+        flows["supervisor"]["flow_allowed"] is True and
+        all(r["warehouse_id"] in en for r in flows["supervisor"]["flow"]))
+    chk("AC-2.1-12c", "流水：库管员只读本人负责仓",
+        flows["keeper"]["flow_allowed"] is True and
+        all(r["warehouse_id"] in keep_wh for r in flows["keeper"]["flow"]))
+    chk("AC-2.1-12d", "流水：采购员无全局流水权限且响应不含流水",
+        flows["buyer"]["flow_allowed"] is False and flows["buyer"]["flow"] == [])
+    chk("AC-2.1-12e", "流水：领料人无全局流水权限且响应不含流水",
+        flows["requester"]["flow_allowed"] is False and flows["requester"]["flow"] == [])
+    real_names = {r["real_name"] for r in db.query("SELECT real_name FROM sys_user")}
+    usernames = {r["username"] for r in db.query("SELECT username FROM sys_user")}
+    chk("AC-2.1-12f", "流水操作人：管理员显示真实姓名，非管理员只显示登录账号",
+        all(r["operator"] in real_names or r["operator"] == "系统" for r in flows["admin"]["flow"])
+        and all(r["operator"] in usernames or r["operator"] == "系统"
+                for role in ("supervisor", "keeper") for r in flows[role]["flow"]))
+    own_log = one("""SELECT l.biz_id AS rid FROM stock_log l
+                     JOIN requisition r ON r.id=l.biz_id
+                     WHERE l.biz_type='requisition' AND r.requester_id=5 LIMIT 1""")
+    st, j = cr.call("GET", "/api/requisitions/%s" % (own_log.get("rid"),)) if own_log else (0, {})
+    chk("AC-2.1-12g", "领料人可在本人单据详情看相关流水，但不返回操作人姓名/账号",
+        st == 200 and len(j["data"]["logs"]) > 0
+        and all("operator" not in r for r in j["data"]["logs"]))
+
     # ================================================================
     section("[4] 2.2 功能需求（17 个功能点）")
     chk("AC-2.2-1", "仓库管理：仓库与库管员绑定（keeper_id 外键 + 页面能显示负责人）",
@@ -307,6 +357,12 @@ def main():
     chk("AC-2.2-2", "零件类别：两级树（存在一级、二级且二级有上级）",
         n("SELECT COUNT(*) FROM parts_category WHERE level=1 AND parent_id IS NULL") >= 1 and
         n("SELECT COUNT(*) FROM parts_category WHERE level=2 AND parent_id IS NOT NULL") >= 1)
+    lvl2 = one("SELECT id FROM parts_category WHERE level=2 LIMIT 1")
+    st_bad_tree, _ = ca.call("POST", "/api/categories", {
+        "cat_code": "X-THIRD-LEVEL", "cat_name": "非法第三级", "level": 2,
+        "parent_id": lvl2.get("id")})
+    chk("AC-2.2-2b", "零件类别：二级类别不能挂到另一个二级类别下（禁止第三级）",
+        st_bad_tree == 400 and not n("SELECT COUNT(*) FROM parts_category WHERE cat_code='X-THIRD-LEVEL'"))
     cols = table_cols("part")
     chk("AC-2.2-3", "零件主数据：编码唯一 + 规格 + 计量单位 + 安全库存",
         {"part_code", "spec", "unit", "safety_stock"} <= cols and
@@ -322,6 +378,24 @@ def main():
     prices = [float(x.get("supply_price") or 0) for x in (j.get("data", {}).get("rows") or [])] if st == 200 else []
     chk("AC-2.2-5b", "供应价支持比价（同一零件至少两家报价，按价格升序返回）",
         st == 200 and len(prices) >= 2 and prices == sorted(prices), prices)
+    # 供应价独立写权限：采购员可增删供应价，但不能改其他主数据；库管员不可写供应价。
+    eff = None
+    for year in range(2099, 2199):
+        candidate = "%d-01-01" % year
+        if not n("SELECT COUNT(*) FROM supply WHERE supplier_id=1 AND part_id=1 AND effective_date=%s", (candidate,)):
+            eff = candidate
+            break
+    payload = {"supplier_id": 1, "part_id": 1, "effective_date": eff,
+               "supply_price": 0.51, "lead_time_days": 1, "min_order_qty": 1}
+    keeper_denied = ck.call("POST", "/api/supplies", payload)[0] == 403
+    st_add, j_add = cb.call("POST", "/api/supplies", payload)
+    st_del, j_del = cb.call("DELETE", "/api/supplies/1/1/" + eff)
+    gone = not n("SELECT COUNT(*) FROM supply WHERE supplier_id=1 AND part_id=1 AND effective_date=%s", (eff,))
+    chk("AC-2.2-5c", "采购员可新增并删除供应价，记录验后无残留",
+        st_add == 200 and st_del == 200 and gone, (st_add, j_add, st_del, j_del))
+    chk("AC-2.2-5d", "库管员不能新增供应价", keeper_denied)
+    chk("AC-2.2-5e", "采购员供应价权限不等于其他主数据写权限",
+        cb.call("POST", "/api/warehouses", {"wh_code": "X-BUYER", "wh_name": "越权测试"})[0] == 403)
     # 采购自动带价：不填单价下单 → 落库取该供应商最新报价；无报价要显式提示。
     created_po = []
     q = one("""SELECT supplier_id, part_id, supply_price FROM v_supply_latest ORDER BY part_id LIMIT 1""")
@@ -347,6 +421,15 @@ def main():
             created_po.append(j["data"]["id"])
             no_quote_ok = len(j["data"].get("no_quote") or []) == 1
     chk("AC-2.2-6b", "采购下单：供应商未报价时明确提示（no_quote）", no_quote_ok)
+    terminal_ok = False
+    if created_po and no_quote_ok:
+        terminal_po = created_po[-1]
+        rej_st, _ = cb.call("POST", "/api/purchases/%s/reject" % terminal_po, {"reject_reason": "验收终态保护"})
+        log_before = n("SELECT COUNT(*) FROM stock_log")
+        recv_st, _ = cb.call("POST", "/api/purchases/%s/receive" % terminal_po,
+                             {"part_id": nq["part_id"], "warehouse_id": sorted(en)[0], "qty": 1})
+        terminal_ok = rej_st == 200 and recv_st == 400 and n("SELECT COUNT(*) FROM stock_log") == log_before
+    chk("AC-2.2-7c", "已拒收采购单不能继续入库，且库存流水不增加", terminal_ok)
     for po_id in created_po:
         db.execute("DELETE FROM purchase_item WHERE order_id=%s", (po_id,))
         db.execute("DELETE FROM purchase_order WHERE id=%s", (po_id,))
@@ -462,8 +545,12 @@ def main():
                AND INDEX_NAME='uk_part_code' AND NON_UNIQUE=0""") >= 1)
     st, j = ca.call("POST", "/api/parts", {
         "part_code": "BAD-CODE", "part_name": "非法编码验收件", "category_id": 6, "unit": "个"})
-    chk("AC-2.5-1b", "规则①：新建零件编码不符合「编码段+数字流水号」时被拒绝",
-        st == 400 and not n("SELECT COUNT(*) FROM part WHERE part_name='非法编码验收件'"), (st, j))
+    st_prefix, j_prefix = ca.call("POST", "/api/parts", {
+        "part_code": "C-FAST-BOLT-9999", "part_name": "错类别编码验收件", "category_id": 6, "unit": "个"})
+    chk("AC-2.5-1b", "规则①：非法格式或编码前缀与所选类别不一致时都拒绝",
+        st == 400 and st_prefix == 400
+        and not n("SELECT COUNT(*) FROM part WHERE part_name IN ('非法编码验收件','错类别编码验收件')"),
+        (st, j, st_prefix, j_prefix))
     chk("AC-2.5-2", "规则②：库存非负 CHECK + 发料时 SELECT ... FOR UPDATE",
         "FOR UPDATE" in body.upper() and n("""SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS
              WHERE CONSTRAINT_SCHEMA=DATABASE() AND CONSTRAINT_NAME='chk_stock_qty'""") == 1)
@@ -474,9 +561,10 @@ def main():
     guard_req = one("SELECT id FROM requisition WHERE status IN ('已发料','已冲销','已驳回') LIMIT 1")
     guard_fired = bool(guard_req) and expect_sql_error(
         "UPDATE req_item SET remark=remark WHERE requisition_id=%s", (guard_req.get("id"),))
-    chk("AC-2.5-3", "规则③：四状态齐全，发料后只能冲销，终态明细被触发器拒绝修改",
+    terminal_fired = expect_reversed_reopen_error()
+    chk("AC-2.5-3", "规则③：四状态齐全，终态明细不可改，已冲销单也不能改回待审核",
         all(x in req_col for x in ("待审核", "已驳回", "已发料", "已冲销"))
-        and "已冲销" in trg and "已发料" in trg and guard_fired)
+        and "已冲销" in trg and "已发料" in trg and guard_fired and terminal_fired)
     procs = {name: proc_source(name) for name in
              ("sp_receive_purchase", "sp_issue_requisition", "sp_reverse_requisition", "sp_adjust_stock")}
     chk("AC-2.5-4a", "规则④：入库/领用出库/领用退回/盘点四条已实现的变动路径都写流水",
@@ -502,9 +590,13 @@ def main():
         """SELECT TABLE_NAME FROM information_schema.TABLES
            WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'""")}
     chk("AC-4.2", "16 张表齐全（与报告 4.2.1–4.2.16 一一对应）", want == have, want ^ have)
-    chk("AC-4.4", "索引 29 个（idx_ 前缀）", n(
+    chk("AC-4.4", "索引 30 个（含 idx_log_time(log_time,id)，支撑按时间倒序取流水）", n(
         """SELECT COUNT(DISTINCT INDEX_NAME) FROM information_schema.STATISTICS
-           WHERE TABLE_SCHEMA=DATABASE() AND INDEX_NAME LIKE 'idx\\_%%'""") >= 29)
+           WHERE TABLE_SCHEMA=DATABASE() AND INDEX_NAME LIKE 'idx\\_%%'""") == 30 and
+        one("""SELECT GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX) AS cols
+               FROM information_schema.STATISTICS
+               WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='stock_log'
+                 AND INDEX_NAME='idx_log_time'""").get("cols") == "log_time,id")
     chk("AC-4.5", "视图 6 个", n(
         """SELECT COUNT(*) FROM information_schema.VIEWS WHERE TABLE_SCHEMA=DATABASE()""") == 6)
     chk("AC-4.6", "触发器 6 个（源码数量 + 终态明细修改被实库触发器拒绝）",

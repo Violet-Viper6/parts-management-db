@@ -226,14 +226,19 @@ async function loadDashboard() {
   dotNumber($('#dnPending'), String(d.pending));
   dotNumber($('#dnCost'), '¥' + num2(d.month_cost));
 
-  $('#dashFlow').innerHTML = d.flow.length ? d.flow.map(r => {
+  // 流水面板由后端 flow_allowed + 会话权限共同驱动；无权限显示锁定，不显示空表。
+  const flowAllowed = d.flow_allowed === true && hasPerm('stock_log.read');
+  $('#dashFlowTable').style.display = flowAllowed ? '' : 'none';
+  $('#dashFlowLock').style.display = flowAllowed ? 'none' : 'block';
+  $('#dashFlow').innerHTML = !flowAllowed ? '' : (d.flow.length ? d.flow.map(r => {
     const q = Number(r.change_qty);
-    return '<tr><td class="m">' + esc(r.t) + '</td><td class="code">' + esc(r.part_code) + '</td>' +
+    return '<tr><td class="m">' + esc(r.t) + '</td>' +
+      '<td><span class="code">' + esc(r.part_code) + '</span> ' + esc(r.part_name) + '</td>' +
       '<td>' + esc(r.change_type) + '</td>' +
       '<td class="r" style="color:' + (q < 0 ? '#ff7a5c' : '#5ce39a') + '">' +
-      (q > 0 ? '+' : '') + num(q) + '</td><td class="r">' + num(r.after_qty) + '</td>' +
+      (q > 0 ? '+' : '') + num(q) + '</td>' +
       '<td class="m">' + esc(r.operator) + '</td></tr>';
-  }).join('') : emptyRow(6);
+  }).join('') : emptyRow(5));
 
   $('#dashTodo').innerHTML = d.todo.length ? d.todo.map((r, i) =>
     '<li><span class="no">' + String(i + 1).padStart(2, '0') + '</span>' +
@@ -274,6 +279,17 @@ async function loadMaster() {
     renderParts(o), renderWarehouses(), renderCategories(o),
     renderSuppliers(), renderSupplies(), renderBom(o),
   ]);
+  applyMasterPerms();
+}
+
+/* 主数据写按钮由服务端能力清单驱动：供应价用 supply.write，其余用 master.write。 */
+function masterTabWritable(tab) {
+  return hasPerm(tab === 'supplies' ? 'supply.write' : 'master.write');
+}
+function applyMasterPerms() {
+  $$('#masterPanes [data-act][data-tab]').forEach(el => {
+    el.style.display = masterTabWritable(el.dataset.tab) ? '' : 'none';
+  });
 }
 
 async function renderParts(o) {
@@ -766,6 +782,9 @@ async function loadReqDetail(rid) {
   $$('#reqRows tr.pick').forEach(t => t.classList.toggle('on', String(t.dataset.id) === String(rid)));
   const d = await API('/api/requisitions/' + rid);
   const h = d.head, items = d.items || [];
+  const logs = d.logs || [];
+  const canSeeLogs = S.user.role_code === 'requester' || hasPerm('stock_log.read');
+  const showLogOperator = hasPerm('stock_log.read');
   const canApprove = hasPerm('requisition.approve') && h.status === '待审核';
   const canReverse = hasPerm('requisition.approve') && h.status === '已发料';
   $('#reqDetail').innerHTML =
@@ -779,6 +798,15 @@ async function loadReqDetail(rid) {
       '<td class="r">' + money(it.unit_price) + '</td>' +
       '<td class="r">' + money(it.amount) + '</td></tr>').join('') : emptyRow(5)) +
     '</tbody></table>' +
+    (canSeeLogs ? '<h4 style="margin:14px 0 6px">本单库存流水 <small>只读</small></h4>' +
+      '<div class="in"><table class="t tight"><thead><tr><th>时间</th><th>零件</th><th>类型</th><th class="r">变动</th>' +
+      (showLogOperator ? '<th>操作人</th>' : '') + '</tr></thead><tbody>' +
+      (logs.length ? logs.map(l => '<tr><td class="m">' + esc(l.t) + '</td>' +
+        '<td><span class="code">' + esc(l.part_code) + '</span> ' + esc(l.part_name) + '</td>' +
+        '<td>' + esc(l.change_type) + '</td><td class="r">' + num(l.change_qty) + '</td>' +
+        (showLogOperator ? '<td class="m">' + esc(l.operator) + '</td>' : '') + '</tr>').join('')
+        : emptyRow(showLogOperator ? 5 : 4, '本单还没有库存流水')) +
+      '</tbody></table></div>' : '') +
     '<div class="dact">' +
     (canApprove ? '<button class="btn pri" id="reqApprove">审核通过 · 发料</button><button class="btn" id="reqReject">驳回</button>' : '') +
     (canReverse ? '<button class="btn" id="reqReverse">冲销退回</button>' : '') +
@@ -1044,6 +1072,13 @@ document.addEventListener('DOMContentLoaded', () => {
   // 报表
   const repYm = $('#repYm'); if (repYm) repYm.onchange = () => loadReportCons(repYm.value).catch(err => toast(err.message));
   const repGo = $('#repGo'); if (repGo) repGo.onclick = () => loadReportCons($('#repYm').value).catch(err => toast(err.message));
+
+  // 主数据动态行渲染后也按能力清单隐藏无权限操作；不是只隐藏顶部新增按钮。
+  const mp = $('#masterPanes');
+  if (mp) {
+    new MutationObserver(applyMasterPerms).observe(mp, { childList: true, subtree: true });
+  }
+  applyMasterPerms();
 });
 
 /* ---------------- 采购表单 ---------------- */

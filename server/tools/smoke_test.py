@@ -90,14 +90,14 @@ def main():
     st, j = c.call("POST", "/api/categories", {"cat_code": "C-T99-2", "cat_name": "非法子类", "level": 2})
     check("二级类别缺上级被拒", st == 400, j.get("msg"))
 
-    st, j = c.call("POST", "/api/parts", {"part_code": "T99-P-0001", "part_name": "自检零件", "category_id": cat_id,
+    st, j = c.call("POST", "/api/parts", {"part_code": "C-T99-1-0001", "part_name": "自检零件", "category_id": cat_id,
                                           "spec": "T99", "unit": "个", "safety_stock": 5, "unit_price": 2.5})
     check("新增零件", st == 200 and j["code"] == 0, j)
-    part = [x for x in c.call("GET", "/api/parts")[1]["data"] if x["part_code"] == "T99-P-0001"]
+    part = [x for x in c.call("GET", "/api/parts")[1]["data"] if x["part_code"] == "C-T99-1-0001"]
     part_id = part[0]["id"] if part else None
     check("零件可查且带 category_id", bool(part) and part[0].get("category_id") == cat_id)
     if part_id:
-        st, j = c.call("PUT", "/api/parts/%d" % part_id, {"part_code": "T99-P-0001", "part_name": "自检零件改名",
+        st, j = c.call("PUT", "/api/parts/%d" % part_id, {"part_code": "C-T99-1-0001", "part_name": "自检零件改名",
                                                           "category_id": cat_id, "spec": "T99", "unit": "个",
                                                           "safety_stock": 8, "unit_price": 2.8, "status": 1})
         check("修改零件", st == 200 and j["code"] == 0, j)

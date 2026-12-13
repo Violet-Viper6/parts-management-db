@@ -99,14 +99,15 @@
         </div>
 
         <!-- 最近流水 -->
-        <div class="db-card db-flow">
-          <h3>最近库存流水 <small>最新 6 条</small></h3>
-          <div class="in">
+        <div class="db-card db-flow" id="dashFlowCard">
+          <h3>最近库存流水 <small>最新 6 条 · 按角色只读</small></h3>
+          <div class="in" id="dashFlowTable">
             <table class="t">
-              <thead><tr><th>时间</th><th>零件</th><th>类型</th><th class="r">变动</th><th class="r">结存</th><th>操作人</th></tr></thead>
+              <thead><tr><th>时间</th><th>零件</th><th>类型</th><th class="r">变动</th><th>操作人</th></tr></thead>
               <tbody id="dashFlow"></tbody>
             </table>
           </div>
+          <div id="dashFlowLock" class="m" style="display:none;padding:28px 16px;text-align:center">当前角色无权查看全局库存流水</div>
         </div>
 
         <!-- 待办 -->
@@ -565,7 +566,7 @@ window.__SESSION__ = {
 </script>
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/SplitText.min.js"></script>
-<script src="{{ url_for('static', filename='panels.js', v='26') }}"></script>
+<script src="{{ url_for('static', filename='panels.js', v='27') }}"></script>
 <script src="{{ url_for('static', filename='app.js', v='26') }}"></script>
 <script src="{{ url_for('static', filename='seg.js', v='19') }}"></script>
 </body>

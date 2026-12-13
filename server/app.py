@@ -163,7 +163,7 @@ def require_perm(perm):
         def wrapper(*a, **kw):
             if not session.get("uid"):
                 return fail("登录已过期，请重新登录", 401)
-            if not sec.can_write(perm, session.get("role_code")):
+            if not sec.has_perm(perm, session.get("role_code")):
                 return fail("当前角色无权执行此操作", 403)
             return fn(*a, **kw)
 
@@ -206,7 +206,7 @@ def page_app():
     ctx = {
         "user": current_user(),
         "perms": sec.modules_of(role_code),
-        "wperms": sorted([p for p, roles in sec.WRITE_PERMS.items() if role_code in roles]),
+        "wperms": sec.capabilities_of(role_code),
         "scope": sec.ROLE_SCOPE.get(role_code, "—"),
         "role_zh": zh,
         "role_en": en,
@@ -270,7 +270,7 @@ def api_me():
     return ok({
         "user": current_user(),
         "perms": sec.modules_of(role_code),
-        "wperms": [p for p, roles in sec.WRITE_PERMS.items() if role_code in roles],
+        "wperms": sec.capabilities_of(role_code),
         "scope": sec.ROLE_SCOPE.get(role_code, "—"),
     })
 
@@ -325,16 +325,24 @@ def api_dashboard():
     month_cost = db.scalar(
         "SELECT IFNULL(SUM(amount),0) FROM v_consumption_monthly WHERE ym = %s" + w, a, default=0)
 
-    w, a = wh_scope("l.warehouse_id")
-    w += enabled_read_scope("l.warehouse_id")
-    flow = db.query(
-        """SELECT DATE_FORMAT(l.log_time,'%%m-%%d %%H:%%i') AS t,
-                  p.part_code, p.part_name, l.change_type,
-                  l.change_qty, l.after_qty, IFNULL(u.real_name,'—') AS operator
-           FROM stock_log l
-           JOIN part p ON p.id = l.part_id
-           LEFT JOIN sys_user u ON u.id = l.operator_id
-           WHERE 1=1""" + w + " ORDER BY l.log_time DESC, l.id DESC LIMIT 6", a)
+    # 流水是审计台账：无权限角色连数据都不返回，不用空表冒充“没有流水”。
+    role = session.get("role_code")
+    flow_allowed = sec.has_perm("stock_log.read", role)
+    flow = []
+    if flow_allowed:
+        w, a = wh_scope("l.warehouse_id")
+        if role == "supervisor":
+            w += " AND l.warehouse_id IN (SELECT id FROM warehouse WHERE status = 1)"
+        # 管理员显示真实姓名；主管/库管员只显示登录账号，不返回真实姓名。
+        operator_expr = "IFNULL(u.real_name,'系统')" if role == "admin" else "IFNULL(u.username,'系统')"
+        flow = db.query(
+            """SELECT DATE_FORMAT(l.log_time,'%%m-%%d %%H:%%i') AS t,
+                      l.warehouse_id, p.part_code, p.part_name, l.change_type, l.change_qty, l.after_qty,
+                      """ + operator_expr + """ AS operator
+               FROM stock_log l
+               JOIN part p ON p.id = l.part_id
+               LEFT JOIN sys_user u ON u.id = l.operator_id
+               WHERE 1=1""" + w + " ORDER BY l.log_time DESC, l.id DESC LIMIT 6", a)
 
     w, a = wh_scope("r.warehouse_id")
     if session.get("role_code") == "requester":
@@ -361,7 +369,7 @@ def api_dashboard():
     return ok({
         "ym": ym, "stock_value": stock_value, "below": below,
         "pending": pending, "month_cost": month_cost,
-        "flow": flow, "todo": todo, "alerts": alerts, "top": top,
+        "flow_allowed": flow_allowed, "flow": flow, "todo": todo, "alerts": alerts, "top": top,
         "top_max": max([float(r["qty"]) for r in top], default=1) if top else 1,
     })
 
@@ -546,7 +554,7 @@ def api_compare():
         """SELECT s.supplier_name, s.credit_level, v.supply_price, v.lead_time_days,
                   v.min_order_qty, v.effective_date
            FROM v_supply_latest v JOIN supplier s ON s.id = v.supplier_id
-           WHERE v.part_id = %s ORDER BY v.supply_price ASC""", (part_id,))
+           WHERE v.part_id = %s AND s.status = 1 ORDER BY v.supply_price ASC""", (part_id,))
     return ok({"part": part, "rows": rows})
 
 
@@ -597,7 +605,28 @@ def api_requisition_detail(rid):
                   ri.unit_price, ri.amount
            FROM req_item ri JOIN part p ON p.id = ri.part_id
            WHERE ri.requisition_id = %s ORDER BY ri.id""", (rid,))
-    return ok({"head": head, "items": items})
+    # 领料人不能看全局流水，但可以在自己的单据里看本单出入库；不返回操作人。
+    # 其他有 stock_log.read 的角色可看本单流水；主管仍受“仅启用仓”限制。
+    role = session.get("role_code")
+    logs = []
+    if role == "requester":
+        logs = db.query(
+            """SELECT DATE_FORMAT(l.log_time,'%%m-%%d %%H:%%i') AS t,
+                      p.part_code, p.part_name, l.change_type, l.change_qty
+               FROM stock_log l JOIN part p ON p.id = l.part_id
+               WHERE l.biz_type='requisition' AND l.biz_id=%s
+               ORDER BY l.log_time, l.id""", (rid,))
+    elif sec.has_perm("stock_log.read", role) and (role != "supervisor" or wh_enabled(head["warehouse_id"])):
+        operator_expr = "IFNULL(u.real_name,'系统')" if role == "admin" else "IFNULL(u.username,'系统')"
+        logs = db.query(
+            """SELECT DATE_FORMAT(l.log_time,'%%m-%%d %%H:%%i') AS t,
+                      p.part_code, p.part_name, l.change_type, l.change_qty,
+                      """ + operator_expr + """ AS operator
+               FROM stock_log l JOIN part p ON p.id = l.part_id
+               LEFT JOIN sys_user u ON u.id = l.operator_id
+               WHERE l.biz_type='requisition' AND l.biz_id=%s
+               ORDER BY l.log_time, l.id""", (rid,))
+    return ok({"head": head, "items": items, "logs": logs})
 
 
 @app.route("/api/requisitions/<int:rid>/approve", methods=["POST"])
@@ -964,6 +993,10 @@ def api_category_create():
         return fail("一级类别不能有上级")
     if level == 2 and not parent:
         return fail("二级类别必须选择上级类别")
+    if level == 2:
+        pr = db.query_one("SELECT level FROM parts_category WHERE id=%s", (parent,))
+        if not pr or int(pr["level"]) != 1:
+            return fail("二级类别的上级必须是一级类别，不能再形成第三级")
     try:
         db.execute(
             """INSERT INTO parts_category(parent_id, cat_code, cat_name, level, sort_no, remark)
@@ -998,6 +1031,12 @@ def api_category_edit(cid):
         return fail("二级类别必须选择上级类别")
     if parent == cid:
         return fail("上级类别不能选自己")
+    if level == 2:
+        pr = db.query_one("SELECT level FROM parts_category WHERE id=%s", (parent,))
+        if not pr or int(pr["level"]) != 1:
+            return fail("二级类别的上级必须是一级类别，不能再形成第三级")
+        if db.scalar("SELECT COUNT(*) FROM parts_category WHERE parent_id=%s", (cid,)):
+            return fail("该类别已有子类，不能改成二级，否则会形成第三级")
     try:
         db.execute(
             """UPDATE parts_category SET parent_id=%s, cat_code=%s, cat_name=%s,
@@ -1027,12 +1066,21 @@ def api_part_create():
     if not _valid_part_code(code):
         return fail("零件编码须由大写字母、数字和短横线组成，并以数字流水号结尾，例如 C-FAST-BOLT-0002")
     try:
+        category_id = _int(b.get("category_id"), "category_id")
+    except ValueError:
+        return fail("请选择零件类别")
+    cat = db.query_one("SELECT cat_code FROM parts_category WHERE id=%s", (category_id,))
+    if not cat:
+        return fail("零件类别不存在")
+    if not code.startswith(cat["cat_code"] + "-"):
+        return fail("零件编码须以所选类别编码开头，例如 %s-0001" % cat["cat_code"])
+    try:
         db.execute(
             """INSERT INTO part(part_code, part_name, category_id, spec, unit,
                       safety_stock, unit_price, status, remark)
                VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
             (code, (b.get("part_name") or "").strip(),
-             _int(b.get("category_id"), "category_id"), (b.get("spec") or "").strip() or None,
+             category_id, (b.get("spec") or "").strip() or None,
              (b.get("unit") or "").strip(), _dec(b.get("safety_stock"), "safety_stock", 0),
              _dec(b.get("unit_price"), "unit_price", 0), _int(b.get("status"), "status", 1),
              (b.get("remark") or "").strip() or None))
@@ -1064,19 +1112,30 @@ def api_part_edit(pid):
         return ok(None, "零件已删除")
     b = _body()
     raw_code = (b.get("part_code") or "").strip()
-    old = db.query_one("SELECT part_code FROM part WHERE id=%s", (pid,))
+    old = db.query_one("SELECT part_code, category_id FROM part WHERE id=%s", (pid,))
     if not old:
         return fail("零件不存在", 404)
-    # 历史手工编码保持原值时允许修改其他字段；一旦改编码，就必须遵守规则。
+    try:
+        category_id = _int(b.get("category_id"), "category_id")
+    except ValueError:
+        return fail("请选择零件类别")
+    cat = db.query_one("SELECT cat_code FROM parts_category WHERE id=%s", (category_id,))
+    if not cat:
+        return fail("零件类别不存在")
+    # 历史手工编码和原类别都不变时允许改其他字段；改编码或换类别则必须遵守完整规则。
     code = old["part_code"] if raw_code == old["part_code"] else raw_code.upper()
-    if code != old["part_code"] and not _valid_part_code(code):
-        return fail("零件编码须由大写字母、数字和短横线组成，并以数字流水号结尾，例如 C-FAST-BOLT-0002")
+    unchanged_identity = code == old["part_code"] and category_id == old["category_id"]
+    if not unchanged_identity:
+        if not _valid_part_code(code):
+            return fail("零件编码须由大写字母、数字和短横线组成，并以数字流水号结尾，例如 C-FAST-BOLT-0002")
+        if not code.startswith(cat["cat_code"] + "-"):
+            return fail("零件编码须以所选类别编码开头，例如 %s-0001" % cat["cat_code"])
     try:
         db.execute(
             """UPDATE part SET part_code=%s, part_name=%s, category_id=%s, spec=%s, unit=%s,
                       safety_stock=%s, unit_price=%s, status=%s, remark=%s WHERE id=%s""",
             (code, (b.get("part_name") or "").strip(),
-             _int(b.get("category_id"), "category_id"), (b.get("spec") or "").strip() or None,
+             category_id, (b.get("spec") or "").strip() or None,
              (b.get("unit") or "").strip(), _dec(b.get("safety_stock"), "safety_stock", 0),
              _dec(b.get("unit_price"), "unit_price", 0), _int(b.get("status"), "status", 1),
              (b.get("remark") or "").strip() or None, pid))
@@ -1212,36 +1271,46 @@ def api_supply_quotes():
 
 @app.route("/api/supplies", methods=["POST"])
 @api_login_required
-@require_perm("master.write")
+@require_perm("supply.write")
 def api_supply_create():
     b = _body()
+    try:
+        sid = _int(b.get("supplier_id"), "supplier_id")
+        pid = _int(b.get("part_id"), "part_id")
+        eff = (b.get("effective_date") or "").strip()
+        price = _dec(b.get("supply_price"), "supply_price")
+        lead = _int(b.get("lead_time_days"), "lead_time_days", 0)
+        moq = _dec(b.get("min_order_qty"), "min_order_qty", 0)
+    except ValueError:
+        return fail("请填写完整：供应商 / 零件 / 价格记录日期 / 供应价")
+    target = db.query_one(
+        """SELECT s.status AS supplier_status, p.status AS part_status
+           FROM supplier s JOIN part p ON p.id=%s WHERE s.id=%s""", (pid, sid))
+    if not target:
+        return fail("供应商或零件不存在")
+    if int(target["supplier_status"]) != 1 or int(target["part_status"]) != 1:
+        return fail("供应商或零件已停用，不能新增供应价")
     try:
         db.execute(
             """INSERT INTO supply(supplier_id, part_id, effective_date, supply_price,
                       lead_time_days, min_order_qty, remark)
                VALUES(%s,%s,%s,%s,%s,%s,%s)""",
-            (_int(b.get("supplier_id"), "supplier_id"), _int(b.get("part_id"), "part_id"),
-             (b.get("effective_date") or "").strip(), _dec(b.get("supply_price"), "supply_price"),
-             _int(b.get("lead_time_days"), "lead_time_days", 0),
-             _dec(b.get("min_order_qty"), "min_order_qty", 0),
-             (b.get("remark") or "").strip() or None))
-    except ValueError:
-        return fail("请填写完整：供应商 / 零件 / 生效日期 / 供应价")
+            (sid, pid, eff, price, lead, moq, (b.get("remark") or "").strip() or None))
     except Exception as e:
         return fail(_friendly(e))
-    return ok(None, "供应价已新增（新版本）")
+    return ok(None, "供应价记录已新增")
 
 
 @app.route("/api/supplies/<int:sid>/<int:pid>/<eff>", methods=["DELETE"])
 @api_login_required
-@require_perm("master.write")
+@require_perm("supply.write")
 def api_supply_delete(sid, pid, eff):
     try:
         db.execute("DELETE FROM supply WHERE supplier_id=%s AND part_id=%s AND effective_date=%s",
                    (sid, pid, eff))
     except Exception as e:
         return fail(_friendly(e))
-    return ok(None, "供应价版本已删除")
+    return ok(None, "供应价记录已删除")
 
 
 # ------------------------------------------------------------------ BOM

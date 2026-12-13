@@ -168,11 +168,11 @@ CREATE TABLE supplier (
   CONSTRAINT chk_supplier_status CHECK (status IN (0,1))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='供应商表';
 
--- 8. 供应关系表（供应商×零件，按生效日期版本化）
+-- 8. 供应关系表（供应商×零件，按价格记录日期保存历史报价）
 CREATE TABLE supply (
   supplier_id    INT UNSIGNED  NOT NULL COMMENT '供应商ID',
   part_id        INT UNSIGNED  NOT NULL COMMENT '零件ID',
-  effective_date DATE          NOT NULL COMMENT '生效日期(价格版本)',
+  effective_date DATE          NOT NULL COMMENT '价格记录日期',
   supply_price   DECIMAL(12,2) NOT NULL COMMENT '供应价',
   lead_time_days INT           NOT NULL DEFAULT 0 COMMENT '供货周期(天)',
   min_order_qty  DECIMAL(12,2) NOT NULL DEFAULT 0.00 COMMENT '最小起订量',

@@ -19,3 +19,5 @@ CREATE INDEX idx_req_apply_time   ON requisition (apply_time);
 CREATE INDEX idx_supply_price     ON supply (part_id, supply_price);
 -- 呆滞分析：某零件在某仓的流水按时间（复合，覆盖按仓查流水）
 CREATE INDEX idx_log_part_wh_time ON stock_log (part_id, warehouse_id, log_time);
+-- 审计台账按时间倒序取最新：log_time + id 保证同秒记录也有稳定顺序
+CREATE INDEX idx_log_time          ON stock_log (log_time, id);

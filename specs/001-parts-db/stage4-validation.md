@@ -267,10 +267,11 @@ shots.py       0 console error / 0 pageerror
 
 ## 11. 2026-12-14 逐句验收与缺口补齐
 
-- 新增 `server/tools/acceptance.py`：按模板原句逐项验收，最终 **76 通过 / 0 失败 / 14 待执行或预留**；完整口径见 `docs/需求逐句验收矩阵.md`。
+- 新增 `server/tools/acceptance.py`：按模板原句逐项验收，最终 **88 通过 / 0 失败 / 14 待执行或预留**；完整口径见 `docs/需求逐句验收矩阵.md`。
 - 新增 BOM 多级展开缺件、慢动预警、类别消耗、呆滞占比/周转率、领用缺件提示、采购默认带供应价、零件编码格式校验与数据字典生成。
 - 回归：smoke **89/89**、ui_check **89/89**、ui_flow **16/16**。smoke 的自检零件编码由 `T99-P1` 改为合法流水号形式 `T99-P-0001`。
 - 新增入口另跑 8 项浏览器检查全过，证据：`prototype/shots-stage4/req-bom-expand.png`、`req-stock-slow.png`、`req-report-metrics.png`。
+- 后续权限/逻辑复审（ADR-027）：采购员独立供应价写权限、五角色流水可见矩阵、类别严格两级、编码类别前缀、采购与领用终态保护；`permission_check.py` **24/24**，五角色合并证据 `perm-five-roles.png`。待决策 Q1～Q8 不记为已完成。
 - 当前库已恢复测试前的用户业务数据；测试没有保留临时采购单、领用单或非法零件。
 
 
