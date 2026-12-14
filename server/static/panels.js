@@ -446,12 +446,12 @@ async function expandBom() {
     if (!d.rows.length) { box.innerHTML = '<div class="m">这个成品还没有维护 BOM 子件</div>'; return; }
     const head = '<div class="m" style="padding:4px 0 8px">' +
       esc(d.parent.part_code + ' ' + d.parent.part_name) + ' × ' + num(d.qty) + esc(d.parent.unit || '') +
-      ' 展开：共 ' + d.rows.length + ' 种子件，' +
+      '：直接子件 <b>' + num(d.direct_count) + '</b> 种；递归展开 <b>' + d.rows.length + '</b> 种零件（含间接），' +
       (d.shortage.length ? '<b style="color:#ffb020">缺 ' + d.shortage.length + ' 种</b>' : '<b style="color:#7ddc8a">库存够</b>') +
-      '</div>';
+      '。现有量只统计启用仓，停用仓库存不算可用</div>';
     box.innerHTML = head +
       '<table class="t tight"><thead><tr><th>子件</th><th class="r">单位用量</th>' +
-      '<th class="r">需求</th><th class="r">现有</th><th class="r">缺口</th></tr></thead><tbody>' +
+      '<th class="r">需求</th><th class="r">启用仓可用</th><th class="r">缺口</th></tr></thead><tbody>' +
       d.rows.map(r => '<tr' + (r.gap > 0 ? ' class="low"' : '') + '>' +
         '<td><span class="code">' + esc(r.part_code) + '</span> ' + esc(r.part_name) + '</td>' +
         '<td class="r">' + num(r.unit_need) + '</td>' +
@@ -726,7 +726,7 @@ async function loadCompare(partId) {
   $('#cmpList').innerHTML = rows.length ? rows.map((r, i) =>
     '<li class="' + (i === 0 ? 'best' : '') + '"><span class="sup"><b>' + esc(r.supplier_name) + '</b>' +
     '<span>供货周期 ' + r.lead_time_days + ' 天 · 起订 ' + num(r.min_order_qty) + '</span></span>' +
-    (i === 0 ? '<span class="badge">最优</span>' : '') +
+    (i === 0 ? '<span class="badge">最低报价</span>' : '') +
     '<span class="price">' + money(r.supply_price) + '</span></li>'
   ).join('') : '<li class="empty">这个零件还没有供应价</li>';
 }

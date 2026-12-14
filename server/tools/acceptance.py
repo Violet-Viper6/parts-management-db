@@ -287,9 +287,11 @@ def main():
     en = {r["id"] for r in db.query("SELECT id FROM warehouse WHERE status=1")}
     other_wh = next((w for w in sorted(en) if w not in keep_wh), None)
     tmp_rid = None
-    if other_wh:
+    available_other = one("SELECT part_id FROM part_stock WHERE warehouse_id=%s AND quantity>=1 LIMIT 1",
+                          (other_wh,)) if other_wh else None
+    if other_wh and available_other:
         st0, j0 = ca.call("POST", "/api/requisitions", {
-            "warehouse_id": other_wh, "items": [{"part_id": 6, "quantity": 1}]})
+            "warehouse_id": other_wh, "items": [{"part_id": available_other["part_id"], "quantity": 1}]})
         if st0 == 200 and j0["code"] == 0:
             tmp_rid = j0["data"]["id"]
     chk("AC-2.1-8", "库管员不能打开别人仓库的领用单详情",
@@ -441,25 +443,23 @@ def main():
                             WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='purchase_order'
                               AND COLUMN_NAME='status'""").get("t") or "") and
         {"reject_reason", "rejected_by", "rejected_at"} <= table_cols("purchase_order"))
-    # 领用实时校验：超量申请 → 返回缺件提示
+    # 领用实时校验（Q5）：超量申请必须给出缺件明细，且禁止生成单据。
+    req_count_before = n("SELECT COUNT(*) FROM requisition")
     st, j = cr.call("POST", "/api/requisitions", {"warehouse_id": sorted(en)[0],
                                                   "items": [{"part_id": 6, "quantity": 999999}]})
-    rid = j["data"]["id"] if st == 200 and j["code"] == 0 else None
-    chk("AC-2.2-8", "领用申请：按工单/设备填报，提交时实时校验库存并提示缺件",
-        bool(rid) and bool(j["data"].get("shortage"))
-        and {"work_order_no", "equipment_no"} <= table_cols("requisition"), j.get("data"))
-    shortage_seen = bool(rid) and bool(j["data"].get("shortage"))
-    if rid:
-        db.execute("DELETE FROM req_item WHERE requisition_id=%s", (rid,))
-        db.execute("DELETE FROM requisition WHERE id=%s", (rid,))
+    shortage_rows = (j.get("data") or {}).get("shortage") or []
+    shortage_seen = st == 400 and bool(shortage_rows) and n("SELECT COUNT(*) FROM requisition") == req_count_before
+    chk("AC-2.2-8", "领用申请：实时校验库存，提示缺件且禁止提交，数据库不生成单据",
+        shortage_seen and {"work_order_no", "equipment_no"} <= table_cols("requisition"), j)
     body = proc_source("sp_issue_requisition")
     chk("AC-2.2-9", "审核发料：过程存在，源码含行锁、扣库存、流水与负库存拒发",
         "FOR UPDATE" in body.upper() and "stock_log" in body and "库存不足" in body)
     st, j = ca.call("GET", "/api/bom/expand?part_id=11&qty=10")
     d = j.get("data") or {}
-    chk("AC-2.2-10", "BOM 维护：定义用量且能展开算缺件（多级展开 3 个子件）",
-        st == 200 and len(d.get("rows") or []) == 3 and all("gap" in r for r in d.get("rows") or []),
-        len(d.get("rows") or []))
+    chk("AC-2.2-10", "BOM 维护：直接子件与递归展开区分正确，能算需求与缺口",
+        st == 200 and d.get("direct_count") == 2 and len(d.get("rows") or []) == 3
+        and all("gap" in r for r in d.get("rows") or []),
+        (d.get("direct_count"), len(d.get("rows") or [])))
     chk("AC-2.2-10b", "BOM 防自引用成环（CHECK 拒绝父件=子件）",
         expect_sql_error("INSERT INTO bom(parent_part_id,component_part_id,qty) VALUES(1,1,1)"))
     chk("AC-2.2-11", "库存查询与盘点：可按多仓分布查询 + 盘点过程写「盘点调整」流水",

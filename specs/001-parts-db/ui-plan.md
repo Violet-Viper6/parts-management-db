@@ -1,5 +1,6 @@
-# 前端接口契约（ui-plan.md）v2.2
+# 前端接口契约（ui-plan.md）v2.3
 
+> **v2.3（2026-12-14 晚，ADR-028）**：消耗按流水时间计净额；比价标“最低报价”；缺件申请提示且禁止；BOM 区分直接与递归子件；Q1/Q2 保持现状，Q6～Q8 不增加工作。
 > **v2.2（2026-12-14）**：新增独立 `supply.write` 与 `stock_log.read`；落地五角色流水矩阵、领用单相关流水、类别严格两级、编码类别前缀、采购终态入库拦截；新增 `idx_log_time(log_time,id)`。
 > **v2.1（2026-12-14）**：按 ADR-026 补入 BOM 展开、慢动预警、类别消耗、资金指标、领用缺件提示与采购自动带价；验收以 `docs/需求逐句验收矩阵.md` 为准。
 > **v2.0 重写说明（2026-12-10）**：本版**以现有实现为准**，从这一版起作为后续开发的契约。
@@ -101,7 +102,7 @@
 | `POST /api/supplies` | 写权限:**supply.write**（管理员、采购员） | `supplier_id`、`part_id`、`effective_date`、`supply_price`、`lead_time_days`、`min_order_qty` | 同一供应商×零件×日期只能有一条；供应商与零件均须启用 |
 | `DELETE /api/supplies/<sid>/<pid>/<eff>` | 写权限:**supply.write**（管理员、采购员） | — | 按"供应商 + 零件 + 价格记录日期"三个键删一条；不授予其他主数据写权限 |
 | `GET /api/bom` | 模块:master | — | 数组；按父件分组返回，界面用 `rowspan` 合并父件单元格 |
-| `GET /api/bom/expand` | 登录（领料人也可查缺件） | `part_id`、`qty` | `{parent, qty, rows, shortage}`；递归展开全部层级，按零件汇总需求，对比启用仓可用量并计算缺口；只读 |
+| `GET /api/bom/expand` | 登录（领料人也可查缺件） | `part_id`、`qty` | `{parent, qty, direct_count, rows, shortage}`；递归展开全部层级，按零件汇总需求，对比启用仓可用量并计算缺口；页面区分直接子件数与递归零件数；只读 |
 | `POST /api/bom` | 写权限:master.write | `parent_part_id`、`component_part_id`、`qty` | 应用层做多级成环检测；父件=子件被 CHECK 拒绝 |
 | `DELETE /api/bom/<bid>` | 写权限:master.write | — | — |
 
@@ -118,7 +119,7 @@
 | `GET /api/supplies/quotes` | 模块:master | `supplier_id` | 返回该供应商对各零件的日期最新报价，供建单页选中供应商后自动填价 |
 | `POST /api/purchases/<id>/receive` | 写权限:purchase.receive | `part_id`、`warehouse_id`、`qty` | **调 `sp_receive_purchase`**：先锁采购单并仅允许「已下单/部分到货」，再锁库存行 → 加库存 → 写「入库」流水 → 回写已收量 → 改状态；已取消/已拒收/草稿/已到货均拒绝；库管员只能入自己仓，**停用仓一律 403** |
 | `POST /api/purchases/<id>/cancel` | 写权限:purchase.create | — | 只有「草稿 / 已下单」且未到货过才能取消 |
-| `GET /api/supplies/compare?part_id=` | 模块:purchase | `part_id`（不传则取供应关系最多的零件） | `{part, rows}`，按价格升序，第一行标"最优" |
+| `GET /api/supplies/compare?part_id=` | 模块:purchase | `part_id`（不传则取供应关系最多的零件） | `{part, rows}`，按价格升序，仅列启用供应商，第一行标“最低报价”（不是综合最优） |
 
 > **契约边界**：自动带出的是可修改的默认报价，不是不可争议的“当前生效价”；无报价只提示并允许人工补价，不做硬禁止。
 
@@ -128,7 +129,7 @@
 | --- | --- | --- | --- |
 | `GET /api/requisitions` | 模块:requisition | — | `{rows:[...]}`，前 10 张；**领料人只看自己的单据；库管员只看自己仓的单据**（应用层拼 `WHERE`） |
 | `GET /api/requisitions/<id>` | 模块:requisition | — | `{head, items, logs}`；明细含单位；`logs` 只含本单流水：领料人必须本人单据且不返回操作人；管理员显示真实姓名，主管/库管显示 username；主管仍仅启用仓 |
-| `POST /api/requisitions` | 写权限:requisition.create | `warehouse_id`、`work_order_no`、`equipment_no`、`items[{part_id,quantity}]` | 单价取零件参考价做**快照**；实时查询所选仓可用库存，返回 `shortage` 缺件明细并在页面提示（申请阶段不拦截）；单号 `RQ+YYYYMMDD+3位`；状态「待审核」；库管员只能给自己仓建单（403），**停用仓拒绝** |
+| `POST /api/requisitions` | 写权限:requisition.create | `warehouse_id`、`work_order_no`、`equipment_no`、`items[{part_id,quantity}]` | 单价取零件参考价快照；实时查询所选仓可用库存，**不足则返回 400 + `data.shortage` 缺口明细，禁止生成单据**；单号 `RQ+YYYYMMDD+3位`；状态「待审核」；库管员只能给自己仓建单（403），停用仓拒绝；发料时再次硬校验 |
 | `POST /api/requisitions/<id>/approve` | 写权限:requisition.approve | — | **调 `sp_issue_requisition`**：逐行校验库存 → 行锁扣减 → 写「领用出库」流水 → 状态「已发料」；任一行不足则整单回滚；**停用仓拒绝** |
 | `POST /api/requisitions/<id>/reject` | 写权限:requisition.approve | — | 只允许「待审核」的单据；状态置「已驳回」（不记账的作废），**库存不动、不写流水** |
 | `POST /api/requisitions/<id>/reverse` | 写权限:requisition.approve | — | **调 `sp_reverse_requisition`**：只允许「已发料」，逐行行锁把库存加回 → 写「领用退回」流水 → 状态「已冲销」；整单全额、只能冲一次；**停用仓拒绝**（需先启用仓库） |
@@ -150,7 +151,7 @@
 | 方法与路径 | 权限 | 关键入参 | 说明 |
 | --- | --- | --- | --- |
 | `GET /api/reports/stock-value` | 模块:report | — | `{rows,total,max,slow_amount,slow_count,slow_ratio,year_consumption,turnover}`；呆滞=90 天未动碰且有库存；周转率=近12月消耗金额÷当前库存金额 |
-| `GET /api/reports/consumption` | 模块:report | `ym`（默认本月）、`category_id`（可选） | `{ym,rows,count,cats,total,max,category_id}`；零件明细取前 8，`total` 为过滤后全部明细合计，`cats` 为当月各类别汇总；只统计「已发料」 |
+| `GET /api/reports/consumption` | 模块:report | `ym`（默认本月）、`category_id`（可选） | `{ym,rows,count,cats,total,max,category_id}`；按 `stock_log.log_time` 计净消耗（出库正、退回负），金额用领用明细单价快照；零件明细取前 8，`total` 为过滤后合计，`cats` 为当月各类别汇总 |
 
 ### 3.8 AI（占位，不在排期）
 
@@ -199,3 +200,4 @@
 | v2.0 | 2026-12-10 | **按现有实现重写，v1 作废**：单页 + 面板；去掉分页；供应价改为"价格记录"；接口表按真实权限与返回形状重列 | 用户决定：以现有代码为准重写契约，作为后续开发依据 |
 | v2.1 | 2026-12-14 | 补 BOM 展开、慢动预警、类别消耗、资金指标、领用缺件提示、采购默认带价与编码校验契约 | ADR-026 逐句验收补齐功能缺口 |
 | v2.2 | 2026-12-14 | 独立供应价写权限、五角色流水矩阵、严格两级树、编码类别前缀、采购/领用终态加固 | 权限与 P0/P1 逻辑审计；见 ADR-027 |
+| v2.3 | 2026-12-14 晚 | 净消耗按流水时间、最低报价措辞、缺件申请提示且禁止、BOM 直接/递归数量分列 | 用户最终定案，见 ADR-028 |

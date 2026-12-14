@@ -188,12 +188,23 @@ def main():
     check("冲销后状态=已冲销", j["data"]["head"]["status"] == "已冲销", j["data"]["head"].get("status"))
     st, j = c.call("POST", "/api/requisitions/%d/reverse" % rq_id)
     check("二次冲销被拒", st == 400 and "冲销" in j.get("msg", ""), j.get("msg"))
+    # Q3：净消耗按流水时间计算，出库 +10、退回 -10，同月净额为 0，原流水不回删。
+    st, j = c.call("GET", "/api/reports/consumption?category_id=%d" % cat_id)
+    net_rows = [r for r in j.get("data", {}).get("rows", []) if r["part_code"] == "C-T99-1-0001"]
+    check("冲销后净消耗为0（按流水时间）", st == 200 and len(net_rows) == 1 and
+          abs(float(net_rows[0]["qty"])) < 0.001 and abs(float(net_rows[0]["amount"])) < 0.001,
+          net_rows)
 
     # 库存不足：应整笔回滚
     before = stock_qty(c, wh_id, part_id)
     st, j = c.call("POST", "/api/requisitions", {"warehouse_id": wh_id,
-                                                 "items": [{"part_id": part_id, "quantity": 999999}]})
+                                                  "items": [{"part_id": part_id, "quantity": 999999}]})
+    check("超库存申请提示且禁止", st == 400 and bool(j.get("data", {}).get("shortage")), j)
+    st, j = c.call("POST", "/api/requisitions", {"warehouse_id": wh_id,
+                                                  "items": [{"part_id": part_id, "quantity": 1}]})
     rid2 = j.get("data", {}).get("id")
+    c.call("POST", "/api/stock/check", {"warehouse_id": wh_id, "part_id": part_id, "new_qty": 0})
+    before = stock_qty(c, wh_id, part_id)
     st, j = c.call("POST", "/api/requisitions/%d/approve" % rid2)
     check("库存不足发料被拒(事务回滚)", st == 400, j.get("msg"))
     check("失败后库存未变", abs(stock_qty(c, wh_id, part_id) - before) < 0.001)

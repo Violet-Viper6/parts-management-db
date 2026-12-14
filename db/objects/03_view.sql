@@ -59,22 +59,24 @@ FROM part_stock ps
 JOIN part      p ON p.id = ps.part_id
 JOIN warehouse w ON w.id = ps.warehouse_id;
 
--- 4) 按月×零件的消耗统计（只统计已发料）——消耗统计报表
+-- 4) 按月×零件的净消耗（领用出库 - 领用退回，按实际流水发生时间）——消耗统计报表
+--    出库 change_qty<0，退回 change_qty>0，统一取 -change_qty 为净消耗；
+--    冲销不会删除原出库历史，跨月退回会落在退回发生的月份。
 CREATE OR REPLACE VIEW v_consumption_monthly AS
 SELECT
-    DATE_FORMAT(r.review_time, '%Y-%m') AS ym,
-    r.warehouse_id,
+    DATE_FORMAT(l.log_time, '%Y-%m') AS ym,
+    l.warehouse_id,
     ri.part_id,
     p.part_code,
     p.part_name,
     p.unit,
-    SUM(ri.quantity) AS qty,
-    SUM(ri.amount)   AS amount
-FROM req_item ri
-JOIN requisition r ON r.id = ri.requisition_id
-JOIN part        p ON p.id = ri.part_id
-WHERE r.status = '已发料'
-GROUP BY DATE_FORMAT(r.review_time, '%Y-%m'), r.warehouse_id, ri.part_id,
+    SUM(-l.change_qty) AS qty,
+    SUM(-l.change_qty * ri.unit_price) AS amount
+FROM stock_log l
+JOIN req_item ri ON ri.requisition_id = l.biz_id AND ri.part_id = l.part_id
+JOIN part p ON p.id = ri.part_id
+WHERE l.biz_type = 'requisition' AND l.change_type IN ('领用出库','领用退回')
+GROUP BY DATE_FORMAT(l.log_time, '%Y-%m'), l.warehouse_id, ri.part_id,
          p.part_code, p.part_name, p.unit;
 
 -- 5) 库存资金分析（按类别汇总数量与金额）——资金占用报表

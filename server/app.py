@@ -370,7 +370,7 @@ def api_dashboard():
         "ym": ym, "stock_value": stock_value, "below": below,
         "pending": pending, "month_cost": month_cost,
         "flow_allowed": flow_allowed, "flow": flow, "todo": todo, "alerts": alerts, "top": top,
-        "top_max": max([float(r["qty"]) for r in top], default=1) if top else 1,
+        "top_max": max([abs(float(r["qty"])) for r in top], default=1) if top else 1,
     })
 
 
@@ -817,7 +817,7 @@ def api_report_consumption():
     total = sum(float(r["amount"]) for r in rows)
     return ok({"ym": ym, "rows": rows[:8], "count": len(rows), "cats": cats,
                "total": total,
-               "max": max([float(r["qty"]) for r in rows], default=1) if rows else 1,
+               "max": max([abs(float(r["qty"])) for r in rows], default=1) if rows else 1,
                "category_id": cat})
 
 
@@ -1351,6 +1351,7 @@ def api_bom_expand():
     parent = db.query_one("SELECT id, part_code, part_name, unit FROM part WHERE id=%s", (pid,))
     if not parent:
         return fail("零件不存在", 404)
+    direct_count = db.scalar("SELECT COUNT(*) FROM bom WHERE parent_part_id=%s", (pid,), default=0)
     # 递归展开：同一零件可能通过多条路径出现，SUM 汇总每个零件在整棵结构里的总用量
     rows = db.query(
         """WITH RECURSIVE t(part_id, need, lvl) AS (
@@ -1379,7 +1380,8 @@ def api_bom_expand():
         if r["gap"] > 0:
             shortage.append({"part_code": r["part_code"], "part_name": r["part_name"],
                              "gap": r["gap"], "unit": r["unit"]})
-    return ok({"parent": parent, "qty": float(qty), "rows": rows, "shortage": shortage})
+    return ok({"parent": parent, "qty": float(qty), "direct_count": direct_count,
+               "rows": rows, "shortage": shortage})
 
 
 def _bom_would_cycle(parent_id, comp_id):
@@ -1583,8 +1585,8 @@ def api_requisition_create():
         names[pid] = (p["part_code"], p["part_name"])
         total += qty * price
 
-    # 实时校验本仓可用库存并提示缺件（模板 2.2/2.4 第 4 步）。这里只提示不拦截：
-    # 领用申请是需求申报，真正扣减在审核发料，发料过程会再做一次硬校验。
+    # 实时校验本仓可用库存（模板 2.2/2.4 第 4 步）。Q5 定案：提示缺件并禁止提交；
+    # 审核发料过程会再做一次硬校验，防止申请后库存被别人领走。
     shortage = []
     for pid, qty, _price in rows:
         avail = Decimal(str(db.scalar(
@@ -1597,6 +1599,13 @@ def api_requisition_create():
             shortage.append({"part_id": pid, "part_code": code, "part_name": name,
                              "need": float(qty), "available": float(avail),
                              "gap": float(qty - avail)})
+
+    if shortage:
+        # 用户定案（Q5）：既要明确提示缺件，也禁止生成申请单；审核发料时仍再校验一次。
+        msg = "库存不足，禁止提交：" + "、".join(
+            "%s 需 %g、可用 %g、缺 %g" % (s["part_name"], s["need"], s["available"], s["gap"])
+            for s in shortage)
+        return jsonify({"code": 400, "msg": msg, "data": {"shortage": shortage}}), 400
 
     req_no = _next_no("RQ", "requisition", "req_no")
     try:
