@@ -1,0 +1,106 @@
+{
+  "time": "2026-12-14",
+  "target": "parts_perf",
+  "host": "http://127.0.0.1:5002",
+  "server": "Waitress 3.0.2, 200 threads, single process",
+  "mysql_max_connections": 300,
+  "note": "同一台笔记本同时运行 Locust 客户端与 Waitress；读接口压测中，preauth 模式跳过登录，login 模式每用户先登录一次。",
+  "runs": [
+    {
+      "run": "oltp-10",
+      "users": 10,
+      "duration_s": 30,
+      "auth_mode": "login",
+      "requests": 385,
+      "failures": 0,
+      "rps": 13.46,
+      "p50_ms": 220.0,
+      "p95_ms": 540.0,
+      "max_ms": 716.0
+    },
+    {
+      "run": "oltp-50",
+      "users": 50,
+      "duration_s": 45,
+      "auth_mode": "login",
+      "requests": 867,
+      "failures": 0,
+      "rps": 19.81,
+      "p50_ms": 1800.0,
+      "p95_ms": 3000.0,
+      "max_ms": 11000.0
+    },
+    {
+      "run": "oltp-100",
+      "users": 100,
+      "duration_s": 45,
+      "auth_mode": "login",
+      "requests": 941,
+      "failures": 30,
+      "rps": 21.54,
+      "p50_ms": 2200.0,
+      "p95_ms": 12000.0,
+      "max_ms": 30000.0
+    },
+    {
+      "run": "oltp-preauth-100",
+      "users": 100,
+      "duration_s": 45,
+      "auth_mode": "preauth",
+      "requests": 961,
+      "failures": 29,
+      "rps": 22.05,
+      "p50_ms": 2400.0,
+      "p95_ms": 8600.0,
+      "max_ms": 30000.0
+    },
+    {
+      "run": "oltp-preauth-200",
+      "users": 200,
+      "duration_s": 45,
+      "auth_mode": "preauth",
+      "requests": 1049,
+      "failures": 129,
+      "rps": 24.04,
+      "p50_ms": 2600.0,
+      "p95_ms": 30000.0,
+      "max_ms": 30000.0
+    },
+    {
+      "run": "heavy-1",
+      "users": 1,
+      "duration_s": 30,
+      "auth_mode": "login",
+      "requests": 3,
+      "failures": 0,
+      "rps": 0.13,
+      "p50_ms": 1700.0,
+      "p95_ms": 19000.0,
+      "max_ms": 19000.0
+    },
+    {
+      "run": "heavy-5",
+      "users": 5,
+      "duration_s": 30,
+      "auth_mode": "login",
+      "requests": 11,
+      "failures": 0,
+      "rps": 0.41,
+      "p50_ms": 2300.0,
+      "p95_ms": 23707.0,
+      "max_ms": 23707.0
+    },
+    {
+      "run": "heavy-10",
+      "users": 10,
+      "duration_s": 30,
+      "auth_mode": "login",
+      "requests": 21,
+      "failures": 0,
+      "rps": 0.74,
+      "p50_ms": 4000.0,
+      "p95_ms": 24000.0,
+      "max_ms": 25733.0
+    }
+  ]
+}

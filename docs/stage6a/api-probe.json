@@ -1,0 +1,98 @@
+{
+  "time": "2026-12-14",
+  "base": "http://127.0.0.1:5002",
+  "user": "admin",
+  "data": "parts_perf",
+  "results": [
+    {
+      "path": "/api/me",
+      "status": 200,
+      "ms": 1.9,
+      "bytes": 459
+    },
+    {
+      "path": "/api/dashboard/summary",
+      "status": 200,
+      "ms": 8999.0,
+      "bytes": 3145
+    },
+    {
+      "path": "/api/parts?keyword=P00012",
+      "status": 200,
+      "ms": 94.1,
+      "bytes": 23307
+    },
+    {
+      "path": "/api/purchases",
+      "status": 200,
+      "ms": 42.0,
+      "bytes": 1621
+    },
+    {
+      "path": "/api/requisitions",
+      "status": 200,
+      "ms": 243.0,
+      "bytes": 1995
+    },
+    {
+      "path": "/api/stock?warehouse_id=2",
+      "status": 200,
+      "ms": 151.7,
+      "bytes": 79331
+    },
+    {
+      "path": "/api/stock/alerts?type=low",
+      "status": 200,
+      "ms": 321.0,
+      "bytes": 7878
+    },
+    {
+      "path": "/api/stock/alerts?type=slow&days=90",
+      "status": 200,
+      "ms": 1723.9,
+      "bytes": 10346
+    },
+    {
+      "path": "/api/suppliers",
+      "status": 200,
+      "ms": 34.9,
+      "bytes": 89815
+    },
+    {
+      "path": "/api/supplies?keyword=P00012",
+      "status": 200,
+      "ms": 132.6,
+      "bytes": 46654
+    },
+    {
+      "path": "/api/supplies/quotes?supplier_id=5",
+      "status": 200,
+      "ms": 30.3,
+      "bytes": 3853
+    },
+    {
+      "path": "/api/reports/stock-value",
+      "status": 200,
+      "ms": 16873.6,
+      "bytes": 8932
+    },
+    {
+      "path": "/api/reports/consumption?ym=2026-11",
+      "status": 200,
+      "ms": 8408.8,
+      "bytes": 9980
+    },
+    {
+      "path": "/api/bom?part_id=1",
+      "status": 200,
+      "ms": 31.8,
+      "bytes": 32
+    },
+    {
+      "path": "/api/options",
+      "status": 200,
+      "ms": 297.8,
+      "bytes": 3139197
+    }
+  ]
+}

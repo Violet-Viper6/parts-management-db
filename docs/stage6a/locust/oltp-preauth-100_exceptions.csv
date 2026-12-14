@@ -1,0 +1,7 @@
+Count,Message,Traceback,Nodes
+29,preauth cookie rejected: 0 ,"  File ""F:\code\vb微项目\零件管理系统数据库\.venv-test\Lib\site-packages\locust\user\users.py"", line 173, in run
+    self.on_start()
+    ~~~~~~~~~~~~~^^
+  File ""F:\code\vb微项目\零件管理系统数据库\server\tools\stage6\locustfile_oltp.py"", line 23, in on_start
+    raise RuntimeError(f""preauth cookie rejected: {r.status_code} {r.text[:200]}"")
+",local

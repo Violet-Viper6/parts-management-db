@@ -3,6 +3,7 @@ __pycache__/
 *.pyc
 *.pyo
 .venv/
+.venv-test/
 venv/
 
 # 便携运行时 / 第三方大文件（不进仓库，迁移时单独拷）
@@ -23,6 +24,9 @@ server/.session_key
 *.log
 *.tmp
 ~$*
+
+# 阶段 6 本地测试产物（备份、大 TSV、Locust 原始 CSV/HTML；只保留 docs 中的汇总）
+backup/
 
 # 废案与工具扫描配置（不进仓库）
 docs/废案/

@@ -1,0 +1,2 @@
+Method,Name,Error,Occurrences,First Seen,Last Seen
+GET,/api/me,"ReadTimeout(ReadTimeoutError(""HTTPConnectionPool(host='127.0.0.1', port=5002): Read timed out. (read timeout=30)""))",29,2026-12-14T15:21:31Z,2026-12-14T15:21:32Z

@@ -1,0 +1,67 @@
+{
+  "time": "2026-12-14T23:12:03",
+  "target": "parts_perf",
+  "slow_query_log": {
+    "original": {
+      "slow_query_log": 0,
+      "long_query_time": 10.0,
+      "log_output": "FILE",
+      "slow_query_log_file": "C:\\temp\\parts_sbx\\3311\\sandboxdata\\DESKTOP-BDBQJBL-slow.log",
+      "performance_schema": 1
+    },
+    "threshold_s": 0.2,
+    "entries": [
+      {
+        "start_time": "2026-12-14 23:12:00.538267",
+        "query_time_s": 1.24668,
+        "lock_time_s": 3e-06,
+        "rows_sent": 6,
+        "rows_examined": 1749847,
+        "db": "parts_perf",
+        "sql": "SELECT DATE_FORMAT(l.log_time,'%m-%d %H:%i') AS t,\n        l.warehouse_id, p.part_code, p.part_name, l.change_type, l.change_qty,\n        l.after_qty, IFNULL(u.real_name,'系统') AS operator\n        FROM stock_log l JOIN part p ON p.id=l.part_id\n        LEFT JOIN sys_user u ON u.id=l.operator_id\n        WHERE l.warehouse_id IN (1,2,4)\n        ORDER BY l.log_time DESC, l.id DESC LIMIT 6"
+      },
+      {
+        "start_time": "2026-12-14 23:11:59.178709",
+        "query_time_s": 5.358824,
+        "lock_time_s": 2e-06,
+        "rows_sent": 26136,
+        "rows_examined": 82272,
+        "db": "parts_perf",
+        "sql": "SELECT v.part_code, v.part_name, v.unit, v.qty, v.amount,\n        p.category_id, c.cat_name FROM v_consumption_monthly v\n        JOIN part p ON p.id=v.part_id JOIN parts_category c ON c.id=p.category_id\n        WHERE v.ym='2026-11' ORDER BY v.qty DESC"
+      },
+      {
+        "start_time": "2026-12-14 23:11:53.818832",
+        "query_time_s": 1.421134,
+        "lock_time_s": 2e-06,
+        "rows_sent": 50,
+        "rows_examined": 1544720,
+        "db": "parts_perf",
+        "sql": "SELECT part_code, part_name, wh_name, quantity, no_move_days,\n        last_move_time, stock_amount FROM v_stock_slow\n        WHERE quantity>0 AND (no_move_days>=90 OR last_move_time IS NULL)\n          AND warehouse_id IN (1,2,4)\n        ORDER BY stock_amount DESC LIMIT 50"
+      },
+      {
+        "start_time": "2026-12-14 23:11:52.395962",
+        "query_time_s": 0.341315,
+        "lock_time_s": 2e-06,
+        "rows_sent": 50,
+        "rows_examined": 75054,
+        "db": "parts_perf",
+        "sql": "SELECT part_code, part_name, wh_name, quantity, safety_stock,\n        (safety_stock - quantity) AS gap\n        FROM v_part_stock WHERE below_safety=1 AND warehouse_id IN (1,2,4)\n        ORDER BY gap DESC LIMIT 50"
+      }
+    ]
+  },
+  "row_lock_wait": {
+    "row": {
+      "warehouse_id": 2,
+      "part_id": 1
+    },
+    "holder_seconds": 3.0,
+    "waiter_wait_ms": 2971.9,
+    "waiter_error": null,
+    "during_wait": {
+      "data_lock_waits": 1,
+      "data_locks": 5,
+      "innodb_lock_wait_mentioned": true
+    },
+    "holder_qty": "24037.00"
+  }
+}

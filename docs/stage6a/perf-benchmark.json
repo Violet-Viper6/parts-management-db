@@ -1,0 +1,266 @@
+{
+  "time": "2026-12-14T23:04:09",
+  "target": "parts_perf",
+  "environment": {
+    "mysql": "8.0.40",
+    "innodb_buffer_pool_size": 134217728,
+    "note": "warm cache, single connection, local MySQL 3311"
+  },
+  "queries": {
+    "q1_stock_list": {
+      "name": "库存列表（仓库+编码前缀，limit 300）",
+      "sql": "SELECT part_id, part_code, part_name, wh_code, wh_name, warehouse_id, quantity,\n                  safety_stock, below_safety, unit, cat_name\n           FROM v_part_stock\n           WHERE warehouse_id = 2 AND part_code LIKE 'P00012%'\n           ORDER BY part_code, wh_code LIMIT 300",
+      "iterations": 10,
+      "explain_analyze": "-> Limit: 300 row(s)  (cost=115 rows=100) (actual time=0.0297..0.443 rows=100 loops=1)\n    -> Nested loop inner join  (cost=115 rows=100) (actual time=0.0294..0.438 rows=100 loops=1)\n        -> Nested loop inner join  (cost=80.3 rows=100) (actual time=0.0248..0.21 rows=100 loops=1)\n            -> Index range scan on p using uk_part_code over ('P00012\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0' <= part_code <= 'P00012￿￿￿￿￿￿￿￿￿￿￿￿￿￿￿￿￿￿￿￿￿￿￿￿￿￿'), with index condition: (p.part_code like 'P00012%')  (cost=45.3 rows=100) (actual time=0.0192..0.121 rows=100 loops=1)\n            -> Single-row index lookup on c using PRIMARY (id=p.category_id)  (cost=0.251 rows=1) (actual time=740e-6..763e-6 rows=1 loops=100)\n        -> Single-row index lookup on ps using uk_stock_wh_part (warehouse_id=2, part_id=p.id)  (cost=0.251 rows=1) (actual time=0.00214..0.00216 rows=1 loops=100)\n",
+      "times_ms": [
+        1.761,
+        1.937,
+        1.662,
+        1.489,
+        1.401,
+        1.424,
+        1.371,
+        1.365,
+        1.362,
+        1.735
+      ],
+      "stats": {
+        "n": 10,
+        "min_ms": 1.362,
+        "avg_ms": 1.551,
+        "p50_ms": 1.424,
+        "p95_ms": 1.937,
+        "max_ms": 1.937
+      },
+      "rows_returned": 100
+    },
+    "q2_low_stock": {
+      "name": "低安全库存预警（limit 50）",
+      "sql": "SELECT part_code, part_name, wh_name, quantity, safety_stock,\n                  (safety_stock - quantity) AS gap\n           FROM v_part_stock\n           WHERE below_safety = 1 AND warehouse_id IN (1,2,4)\n           ORDER BY gap DESC LIMIT 50",
+      "iterations": 10,
+      "explain_analyze": "-> Limit: 50 row(s)  (actual time=340..341 rows=50 loops=1)\n    -> Sort: gap DESC, limit input to 50 row(s) per chunk  (actual time=340..341 rows=50 loops=1)\n        -> Stream results  (cost=33071 rows=58736) (actual time=84.2..340 rows=2250 loops=1)\n            -> Nested loop inner join  (cost=33071 rows=58736) (actual time=84.2..338 rows=2250 loops=1)\n                -> Inner hash join (no condition)  (cost=12514 rows=58736) (actual time=84.1..162 rows=60000 loops=1)\n                    -> Table scan on w  (cost=569e-6 rows=4) (actual time=0.0226..0.0305 rows=4 loops=1)\n                    -> Hash\n                        -> Nested loop inner join  (cost=6632 rows=14684) (actual time=0.0448..14.3 rows=15000 loops=1)\n                            -> Table scan on p  (cost=1493 rows=14684) (actual time=0.0375..4.05 rows=15000 loops=1)\n                            -> Single-row covering index lookup on c using PRIMARY (id=p.category_id)  (cost=0.25 rows=1) (actual time=544e-6..566e-6 rows=1 loops=15000)\n                -> Filter: ((case when (ps.quantity < p.safety_stock) then 1 else 0 end) = 1)  (cost=0.25 rows=1) (actual time=0.00286..0.00286 rows=0.0375 loops=60000)\n                    -> Single-row index lookup on ps using uk_stock_wh_part (warehouse_id=w.id, part_id=p.id), with index condition: (ps.warehouse_id in (1,2,4))  (cost=0.25 rows=1) (actual time=0.00265..0.00267 rows=0.75 loops=60000)\n",
+      "times_ms": [
+        344.971,
+        342.301,
+        340.566,
+        334.225,
+        328.181,
+        348.444,
+        347.291,
+        337.613,
+        342.743,
+        341.857
+      ],
+      "stats": {
+        "n": 10,
+        "min_ms": 328.181,
+        "avg_ms": 340.819,
+        "p50_ms": 341.857,
+        "p95_ms": 348.444,
+        "max_ms": 348.444
+      },
+      "rows_returned": 50
+    },
+    "q3_slow_moving": {
+      "name": "呆滞预警 v_stock_slow（limit 50）",
+      "sql": "SELECT part_code, part_name, wh_name, quantity, no_move_days, last_move_time,\n                  stock_amount\n           FROM v_stock_slow\n           WHERE quantity > 0 AND (no_move_days >= 90 OR last_move_time IS NULL)\n             AND warehouse_id IN (1,2,4)\n           ORDER BY stock_amount DESC LIMIT 50",
+      "iterations": 10,
+      "explain_analyze": "-> Limit: 50 row(s)  (cost=19782..19782 rows=50) (actual time=826..826 rows=50 loops=1)\n    -> Sort: v_stock_slow.stock_amount DESC, limit input to 50 row(s) per chunk  (cost=19782..19782 rows=50) (actual time=826..826 rows=50 loops=1)\n        -> Filter: ((v_stock_slow.no_move_days >= 90) or (v_stock_slow.last_move_time is null))  (cost=15503..17754 rows=19993) (actual time=820..826 rows=3756 loops=1)\n            -> Table scan on v_stock_slow  (cost=15503..15755 rows=19993) (actual time=820..824 rows=45000 loops=1)\n                -> Materialize  (cost=15503..15503 rows=19993) (actual time=820..820 rows=45000 loops=1)\n                    -> Nested loop inner join  (cost=13503 rows=19993) (actual time=2.38..129 rows=45000 loops=1)\n                        -> Nested loop inner join  (cost=6506 rows=19993) (actual time=2.37..73.9 rows=45000 loops=1)\n                            -> Filter: (w.id in (1,2,4))  (cost=1.36 rows=3) (actual time=0.0167..0.0369 rows=3 loops=1)\n                                -> Index range scan on w using PRIMARY over (id = 1) OR (id = 2) OR (id = 4)  (cost=1.36 rows=3) (actual time=0.0159..0.033 rows=3 loops=1)\n                            -> Filter: (ps.quantity > 0.00)  (cost=391 rows=6664) (actual time=2.43..23.9 rows=15000 loops=3)\n                                -> Index lookup on ps using uk_stock_wh_part (warehouse_id=w.id), with index condition: (ps.part_id is not null)  (cost=391 rows=19995) (actual time=2.43..22.3 rows=15000 loops=3)\n                        -> Single-row index lookup on p using PRIMARY (id=ps.part_id)  (cost=0.25 rows=1) (actual time=0.00108..0.0011 rows=1 loops=45000)\n                    -> Select #4 (subquery in projection; dependent)\n                        -> Aggregate: max(l.log_time)  (cost=4.35 rows=1) (actual time=0.00665..0.00668 rows=1 loops=45000)\n                            -> Covering index lookup on l using idx_log_part_wh_time (part_id=ps.part_id, warehouse_id=ps.warehouse_id)  (cost=2.69 rows=16.5) (actual time=0.00349..0.00543 rows=16.7 loops=45000)\n                    -> Select #3 (subquery in projection; dependent)\n                        -> Aggregate: max(l.log_time)  (cost=4.35 rows=1) (actual time=0.00622..0.00625 rows=1 loops=45000)\n                            -> Covering index lookup on l using idx_log_part_wh_time (part_id=ps.part_id, warehouse_id=ps.warehouse_id)  (cost=2.69 rows=16.5) (actual time=0.00309..0.00501 rows=16.7 loops=45000)\n",
+      "times_ms": [
+        752.289,
+        708.695,
+        702.892,
+        688.779,
+        730.994,
+        705.851,
+        690.554,
+        695.833,
+        704.025,
+        707.664
+      ],
+      "stats": {
+        "n": 10,
+        "min_ms": 688.779,
+        "avg_ms": 708.758,
+        "p50_ms": 704.025,
+        "p95_ms": 752.289,
+        "max_ms": 752.289
+      },
+      "rows_returned": 50
+    },
+    "q4_monthly_consumption": {
+      "name": "月度消耗报表（2026-11，全部明细）",
+      "sql": "SELECT v.part_code, v.part_name, v.unit, v.qty, v.amount,\n                  p.category_id, c.cat_name\n           FROM v_consumption_monthly v\n           JOIN part p ON p.id = v.part_id\n           JOIN parts_category c ON c.id = p.category_id\n           WHERE v.ym = '2026-11'\n           ORDER BY v.qty DESC",
+      "iterations": 5,
+      "explain_analyze": "-> Sort: v.qty DESC  (actual time=19889..19892 rows=26136 loops=1)\n    -> Stream results  (cost=97686 rows=0) (actual time=19812..19871 rows=26136 loops=1)\n        -> Nested loop inner join  (cost=97686 rows=0) (actual time=19812..19861 rows=26136 loops=1)\n            -> Nested loop inner join  (cost=6632 rows=14684) (actual time=0.0722..15 rows=15000 loops=1)\n                -> Covering index scan on p using idx_part_category  (cost=1493 rows=14684) (actual time=0.06..10.6 rows=15000 loops=1)\n                -> Single-row index lookup on c using PRIMARY (id=p.category_id)  (cost=0.25 rows=1) (actual time=152e-6..175e-6 rows=1 loops=15000)\n            -> Index lookup on v using <auto_key0> (part_id=p.id)  (cost=0.25..6.2 rows=24.8) (actual time=1.32..1.32 rows=1.74 loops=15000)\n                -> Materialize  (cost=0..0 rows=0) (actual time=19812..19812 rows=26136 loops=1)\n                    -> Table scan on <temporary>  (actual time=19783..19788 rows=26136 loops=1)\n                        -> Aggregate using temporary table  (actual time=19783..19783 rows=26136 loops=1)\n                            -> Nested loop inner join  (cost=524828 rows=364214) (actual time=36.4..19666 rows=44449 loops=1)\n                                -> Nested loop inner join  (cost=172080 rows=364214) (actual time=36.1..19174 rows=44449 loops=1)\n                                    -> Filter: ((l.change_type in ('领用出库','领用退回')) and (date_format(l.log_time,'%Y-%m') = '2026-11'))  (cost=44605 rows=364214) (actual time=36.1..19110 rows=44449 loops=1)\n                                        -> Index lookup on l using idx_log_biz (biz_type='requisition'), with index condition: (l.biz_id is not null)  (cost=44605 rows=496957) (actual time=36..18952 rows=540000 loops=1)\n                                    -> Single-row index lookup on p using PRIMARY (id=l.part_id)  (cost=0.25 rows=1) (actual time=0.00128..0.00131 rows=1 loops=44449)\n                                -> Single-row index lookup on ri using uk_reqi_req_part (requisition_id=l.biz_id, part_id=l.part_id)  (cost=0.869 rows=1) (actual time=0.0109..0.0109 rows=1 loops=44449)\n",
+      "times_ms": [
+        19916.771,
+        20138.877,
+        20017.334,
+        20116.243,
+        19953.321
+      ],
+      "stats": {
+        "n": 5,
+        "min_ms": 19916.771,
+        "avg_ms": 20028.509,
+        "p50_ms": 20017.334,
+        "p95_ms": 20138.877,
+        "max_ms": 20138.877
+      },
+      "rows_returned": 26136
+    },
+    "q5_recent_stock_log": {
+      "name": "仪表盘最近库存流水（limit 6）",
+      "sql": "SELECT DATE_FORMAT(l.log_time,'%m-%d %H:%i') AS t, l.warehouse_id,\n                  p.part_code, p.part_name, l.change_type, l.change_qty, l.after_qty,\n                  IFNULL(u.real_name,'系统') AS operator\n           FROM stock_log l\n           JOIN part p ON p.id = l.part_id\n           LEFT JOIN sys_user u ON u.id = l.operator_id\n           WHERE l.warehouse_id IN (1,2,4)\n           ORDER BY l.log_time DESC, l.id DESC LIMIT 6",
+      "iterations": 10,
+      "explain_analyze": "-> Limit: 6 row(s)  (actual time=1771..1771 rows=6 loops=1)\n    -> Sort: l.log_time DESC, l.id DESC, limit input to 6 row(s) per chunk  (actual time=1771..1771 rows=6 loops=1)\n        -> Stream results  (cost=598533 rows=5.96e+6) (actual time=1.48..1640 rows=749835 loops=1)\n            -> Left hash join (u.id = l.operator_id)  (cost=598533 rows=5.96e+6) (actual time=1.47..1060 rows=749835 loops=1)\n                -> Nested loop inner join  (cost=449750 rows=993914) (actual time=1.09..942 rows=749835 loops=1)\n                    -> Filter: (l.warehouse_id in (1,2,4))  (cost=101880 rows=993914) (actual time=1.08..718 rows=749835 loops=1)\n                        -> Table scan on l  (cost=101880 rows=993914) (actual time=1.08..664 rows=1e+6 loops=1)\n                    -> Single-row index lookup on p using PRIMARY (id=l.part_id)  (cost=0.25 rows=1) (actual time=162e-6..184e-6 rows=1 loops=749835)\n                -> Hash\n                    -> Table scan on u  (cost=0.0022 rows=6) (actual time=0.359..0.363 rows=6 loops=1)\n",
+      "times_ms": [
+        1793.026,
+        1596.753,
+        1641.653,
+        1597.958,
+        1565.382,
+        1609.178,
+        1568.781,
+        1557.119,
+        1607.13,
+        1561.808
+      ],
+      "stats": {
+        "n": 10,
+        "min_ms": 1557.119,
+        "avg_ms": 1609.879,
+        "p50_ms": 1596.753,
+        "p95_ms": 1793.026,
+        "max_ms": 1793.026
+      },
+      "rows_returned": 6
+    },
+    "q6_latest_quotes": {
+      "name": "某供应商最新报价 v_supply_latest",
+      "sql": "SELECT supplier_id, part_id, effective_date, supply_price,\n                  lead_time_days, min_order_qty\n           FROM v_supply_latest WHERE supplier_id = 5",
+      "iterations": 10,
+      "explain_analyze": "-> Index lookup on t using <auto_key0> (rn=1)  (cost=0.35..1.65 rows=4.7) (actual time=0.0897..0.0961 rows=47 loops=1)\n    -> Materialize  (cost=0..0 rows=0) (actual time=0.0889..0.0889 rows=47 loops=1)\n        -> Window aggregate: row_number() OVER (PARTITION BY s.supplier_id,s.part_id ORDER BY s.effective_date desc )   (actual time=0.041..0.0616 rows=47 loops=1)\n            -> Sort: s.supplier_id, s.part_id, s.effective_date DESC  (cost=5.81 rows=47) (actual time=0.0382..0.0428 rows=47 loops=1)\n                -> Index lookup on s using PRIMARY (supplier_id=5)  (cost=5.81 rows=47) (actual time=0.0079..0.0244 rows=47 loops=1)\n",
+      "times_ms": [
+        0.65,
+        0.627,
+        0.627,
+        0.619,
+        0.625,
+        0.726,
+        0.722,
+        0.656,
+        0.66,
+        0.63
+      ],
+      "stats": {
+        "n": 10,
+        "min_ms": 0.619,
+        "avg_ms": 0.654,
+        "p50_ms": 0.63,
+        "p95_ms": 0.726,
+        "max_ms": 0.726
+      },
+      "rows_returned": 47
+    },
+    "q7_stock_value": {
+      "name": "库存资金按类别汇总 v_stock_value",
+      "sql": "SELECT cat_id, cat_name, qty, amount FROM v_stock_value ORDER BY amount DESC",
+      "iterations": 10,
+      "explain_analyze": "-> Sort: v_stock_value.amount DESC  (cost=2.6..2.6 rows=0) (actual time=158..158 rows=90 loops=1)\n    -> Table scan on v_stock_value  (cost=2.5..2.5 rows=0) (actual time=158..158 rows=90 loops=1)\n        -> Materialize  (cost=0..0 rows=0) (actual time=158..158 rows=90 loops=1)\n            -> Table scan on <temporary>  (actual time=158..158 rows=90 loops=1)\n                -> Aggregate using temporary table  (actual time=158..158 rows=90 loops=1)\n                    -> Nested loop inner join  (cost=25703 rows=54488) (actual time=0.0455..110 rows=60000 loops=1)\n                        -> Nested loop inner join  (cost=6632 rows=14684) (actual time=0.0345..16.6 rows=15000 loops=1)\n                            -> Table scan on p  (cost=1493 rows=14684) (actual time=0.03..3.73 rows=15000 loops=1)\n                            -> Single-row index lookup on c using PRIMARY (id=p.category_id)  (cost=0.25 rows=1) (actual time=720e-6..742e-6 rows=1 loops=15000)\n                        -> Index lookup on ps using idx_stock_part (part_id=p.id)  (cost=0.928 rows=3.71) (actual time=0.00525..0.00592 rows=4 loops=15000)\n",
+      "times_ms": [
+        153.913,
+        158.196,
+        154.015,
+        151.761,
+        166.199,
+        154.777,
+        154.126,
+        149.016,
+        146.914,
+        149.649
+      ],
+      "stats": {
+        "n": 10,
+        "min_ms": 146.914,
+        "avg_ms": 153.857,
+        "p50_ms": 153.913,
+        "p95_ms": 166.199,
+        "max_ms": 166.199
+      },
+      "rows_returned": 90
+    }
+  },
+  "index_comparisons": {
+    "q3_without_idx_log_part_wh_time": {
+      "explain_analyze": "-> Limit: 50 row(s)  (cost=19782..19782 rows=50) (actual time=15838..15838 rows=50 loops=1)\n    -> Sort: v_stock_slow.stock_amount DESC, limit input to 50 row(s) per chunk  (cost=19782..19782 rows=50) (actual time=15838..15838 rows=50 loops=1)\n        -> Filter: ((v_stock_slow.no_move_days >= 90) or (v_stock_slow.last_move_time is null))  (cost=15503..17754 rows=19993) (actual time=15831..15837 rows=3756 loops=1)\n            -> Table scan on v_stock_slow  (cost=15503..15755 rows=19993) (actual time=15831..15836 rows=45000 loops=1)\n                -> Materialize  (cost=15503..15503 rows=19993) (actual time=15831..15831 rows=45000 loops=1)\n                    -> Nested loop inner join  (cost=13503 rows=19993) (actual time=2.16..172 rows=45000 loops=1)\n                        -> Nested loop inner join  (cost=6506 rows=19993) (actual time=2.16..80.7 rows=45000 loops=1)\n                            -> Filter: (w.id in (1,2,4))  (cost=1.36 rows=3) (actual time=0.0165..0.0318 rows=3 loops=1)\n                                -> Index range scan on w using PRIMARY over (id = 1) OR (id = 2) OR (id = 4)  (cost=1.36 rows=3) (actual time=0.0156..0.0289 rows=3 loops=1)\n                            -> Filter: (ps.quantity > 0.00)  (cost=391 rows=6664) (actual time=1.93..26 rows=15000 loops=3)\n                                -> Index lookup on ps using uk_stock_wh_part (warehouse_id=w.id), with index condition: (ps.part_id is not null)  (cost=391 rows=19995) (actual time=1.93..22.9 rows=15000 loops=3)\n                        -> Single-row index lookup on p using PRIMARY (id=ps.part_id)  (cost=0.25 rows=1) (actual time=0.00181..0.00184 rows=1 loops=45000)\n                    -> Select #4 (subquery in projection; dependent)\n                        -> Aggregate: max(l.log_time)  (cost=40.2 rows=1) (actual time=0.241..0.241 rows=1 loops=45000)\n                            -> Filter: (l.warehouse_id = ps.warehouse_id)  (cost=39.5 rows=7.42) (actual time=0.0991..0.239 rows=16.7 loops=45000)\n                                -> Index lookup on l using idx_log_part_time (part_id=ps.part_id)  (cost=39.5 rows=74.2) (actual time=0.0986..0.236 rows=66.7 loops=45000)\n                    -> Select #3 (subquery in projection; dependent)\n                        -> Aggregate: max(l.log_time)  (cost=40.2 rows=1) (actual time=0.101..0.101 rows=1 loops=45000)\n                            -> Filter: (l.warehouse_id = ps.warehouse_id)  (cost=39.5 rows=7.42) (actual time=0.0411..0.0992 rows=16.7 loops=45000)\n                                -> Index lookup on l using idx_log_part_time (part_id=ps.part_id)  (cost=39.5 rows=74.2) (actual time=0.0407..0.0964 rows=66.7 loops=45000)\n",
+      "times_ms": [
+        15064.913,
+        15626.975,
+        15242.787,
+        15226.256,
+        15655.892,
+        15363.966,
+        15338.334,
+        15283.922,
+        15288.137,
+        15706.564
+      ],
+      "stats": {
+        "n": 10,
+        "min_ms": 15064.913,
+        "avg_ms": 15379.775,
+        "p50_ms": 15288.137,
+        "p95_ms": 15706.564,
+        "max_ms": 15706.564
+      },
+      "rows_returned": 50
+    },
+    "q4_without_idx_log_biz": {
+      "explain_analyze": "-> Nested loop inner join  (cost=36452 rows=0) (actual time=1530..1578 rows=26136 loops=1)\n    -> Nested loop inner join  (cost=18227 rows=0) (actual time=1530..1559 rows=26136 loops=1)\n        -> Sort: v.qty DESC  (cost=2.6..2.6 rows=0) (actual time=1530..1533 rows=26136 loops=1)\n            -> Table scan on v  (cost=2.5..2.5 rows=0) (actual time=1514..1517 rows=26136 loops=1)\n                -> Materialize  (cost=0..0 rows=0) (actual time=1514..1514 rows=26136 loops=1)\n                    -> Table scan on <temporary>  (actual time=1502..1504 rows=26136 loops=1)\n                        -> Aggregate using temporary table  (actual time=1502..1502 rows=26136 loops=1)\n                            -> Nested loop inner join  (cost=178579 rows=72899) (actual time=1.26..1394 rows=44449 loops=1)\n                                -> Nested loop inner join  (cost=127257 rows=72899) (actual time=1.24..1000 rows=44449 loops=1)\n                                    -> Filter: ((l.biz_type = 'requisition') and (l.change_type in ('领用出库','领用退回')) and (date_format(l.log_time,'%Y-%m') = '2026-11') and (l.biz_id is not null))  (cost=101742 rows=72899) (actual time=1.23..941 rows=44449 loops=1)\n                                        -> Table scan on l  (cost=101742 rows=995036) (actual time=1.2..728 rows=1e+6 loops=1)\n                                    -> Single-row index lookup on p using PRIMARY (id=l.part_id)  (cost=0.25 rows=1) (actual time=0.00118..0.0012 rows=1 loops=44449)\n                                -> Single-row index lookup on ri using uk_reqi_req_part (requisition_id=l.biz_id, part_id=l.part_id)  (cost=0.604 rows=1) (actual time=0.00872..0.00874 rows=1 loops=44449)\n        -> Single-row index lookup on p using PRIMARY (id=v.part_id)  (cost=0.25 rows=1) (actual time=838e-6..860e-6 rows=1 loops=26136)\n    -> Single-row index lookup on c using PRIMARY (id=p.category_id)  (cost=0.25 rows=1) (actual time=597e-6..619e-6 rows=1 loops=26136)\n",
+      "times_ms": [
+        1857.45,
+        1716.641,
+        1683.723
+      ],
+      "stats": {
+        "n": 3,
+        "min_ms": 1683.723,
+        "avg_ms": 1752.605,
+        "p50_ms": 1716.641,
+        "p95_ms": 1857.45,
+        "max_ms": 1857.45
+      },
+      "rows_returned": 26136
+    },
+    "q5_force_idx_log_time": {
+      "explain_analyze": "-> Limit: 6 row(s)  (cost=339249 rows=1.8) (actual time=0.746..0.758 rows=6 loops=1)\n    -> Nested loop left join  (cost=339249 rows=1.8) (actual time=0.746..0.757 rows=6 loops=1)\n        -> Nested loop inner join  (cost=264663 rows=1.8) (actual time=0.744..0.754 rows=6 loops=1)\n            -> Filter: (l.warehouse_id in (1,2,4))  (cost=4.61 rows=1.8) (actual time=0.739..0.74 rows=6 loops=1)\n                -> Index scan on l using idx_log_time (reverse)  (cost=4.61 rows=6) (actual time=0.737..0.739 rows=6 loops=1)\n            -> Single-row index lookup on p using PRIMARY (id=l.part_id)  (cost=0.887 rows=1) (actual time=0.00192..0.00193 rows=1 loops=6)\n        -> Single-row index lookup on u using PRIMARY (id=l.operator_id)  (cost=0.25 rows=1) (actual time=400e-6..400e-6 rows=1 loops=6)\n",
+      "times_ms": [
+        0.475,
+        0.398,
+        0.367,
+        0.341,
+        0.364,
+        0.353,
+        0.336,
+        0.332,
+        0.33,
+        0.394
+      ],
+      "stats": {
+        "n": 10,
+        "min_ms": 0.33,
+        "avg_ms": 0.369,
+        "p50_ms": 0.353,
+        "p95_ms": 0.475,
+        "max_ms": 0.475
+      },
+      "rows_returned": 6
+    }
+  },
+  "restored_indexes": [
+    "idx_log_biz",
+    "idx_log_part_wh_time"
+  ]
+}

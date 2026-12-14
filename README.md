@@ -14,7 +14,7 @@
 | 阶段 3 · 数据库对象 | 约束/索引/视图/触发器/存储过程/事务/权限 | ✅ 完成（4.4–4.10，联调通过） |
 | 阶段 4 · 应用最小闭环 | 登录、基础数据、领用发料、采购入库、报表 + 导航内 AI 预留口 / 退出登录 | ✅ 完成（逐句验收 88 项通过 / 14 项待执行或预留；接口 91 项 + 界面 89 项 + 链路 16 项 + 五角色权限 24 项自检全通过） |
 | 阶段 5 · AI | 自然语言查询、呆滞库存建议 | ❌ **移出排期**（2026-12-10）：属于开发与答辩结束后才考虑的扩展，只保留表结构与只读视图 |
-| 阶段 6 · 测试与交付 | 测试、报告、答辩彩排、迁移演练 | ⬜ 未开始 |
+| 阶段 6 · 测试与交付 | 测试、报告、答辩彩排、迁移演练 | 🟨 **6A 已完成**（全量回归/备份恢复/百万行性能/截图，见 `docs/阶段6A-测试记录.md`）；6B 便携包、6C 报告、6D 彩排未开始 |
 
 ## 目录结构
 
@@ -78,6 +78,22 @@
 .venv\Scripts\python.exe server\tools\shots.py        # 逐面板截图到 prototype/shots-stage4/
 ```
 
+## 阶段 6A 测试脚本
+
+`server/tools/stage6/` 里的脚本只允许操作 `parts_*` 隔离库，不碰 `parts_db`：
+
+```
+server\tools\stage6\rebuild_db.py        # 按 01→07 重建隔离库
+server\tools\stage6\run_regression.py   # 五套全量回归（每套前重置 seed）
+server\tools\stage6\backup_restore.py   # 备份 parts_db 到新库并逐表核对
+server\tools\stage6\gen_perf_data.py    # 生成百万级性能数据（TSV + LOAD DATA）
+server\tools\stage6\perf_bench.py       # EXPLAIN ANALYZE / P95 / 索引对比
+server\tools\stage6\slow_lock.py        # 慢查询日志 + 行锁等待
+server\tools\stage6\shots_stage6.py     # 阶段 6 网页截图
+```
+
+测试命令、隔离库和已知未达标项见 `docs/阶段6A-测试记录.md`。
+
 ## 怎么读这套文档
 
 1. 先读 `specs/001-parts-db/spec.md`，确认需求范围。
@@ -85,6 +101,7 @@
 3. 再读 `specs/001-parts-db/plan.md`，确认技术方向和「换电脑/答辩现场怎么跑起来」的方案。
 4. 改功能先改 `ui-plan.md` 的接口契约与矩阵验收条件，再动代码；提示词分歧教训见 `docs/开发过程提示词分歧复盘.md`。
 5. P0/P1 的审计结果与 Q1～Q8 最终决定见 `docs/P0P1逻辑审计与待决策.md`；不要把模板里明确不做的扩展写成已完成。
+6. 阶段 6A 的回归、备份恢复、性能原始数据与截图见 `docs/阶段6A-测试记录.md`；报告 7.4 只能按实测结果写，不能写成“全部达标”。
 
 ## 报告写作约束（重要）
 

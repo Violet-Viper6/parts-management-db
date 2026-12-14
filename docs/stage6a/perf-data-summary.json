@@ -1,0 +1,57 @@
+{
+  "time": "2026-12-14T22:54:59",
+  "target": "parts_perf",
+  "scale": 1.0,
+  "seed": 20261214,
+  "load_seconds": 79.281,
+  "checks": {
+    "stock_log_rows": 1000000,
+    "req_item_rows": 600000,
+    "requisition_rows": 80000,
+    "purchase_item_rows": 200000,
+    "part_stock_rows": 60000,
+    "part_rows": 15000,
+    "bom_rows": 30000,
+    "supply_rows": 20000,
+    "bad_ledger_rows": 0,
+    "stock_vs_ledger_mismatch": 0,
+    "requisition_status_counts": {
+      "待审核": 16000,
+      "已驳回": 8000,
+      "已发料": 40000,
+      "已冲销": 16000
+    },
+    "monthly_view_rows": 321880,
+    "part_category_orphan": 0,
+    "supply_part_orphan": 0,
+    "purchase_item_order_orphan": 0,
+    "bom_part_orphan": 0,
+    "req_item_req_orphan": 0,
+    "stock_log_part_orphan": 0,
+    "expected": {
+      "stock_log_rows": 1000000,
+      "req_item_rows": 600000,
+      "requisition_rows": 80000,
+      "purchase_item_rows": 200000,
+      "part_stock_rows": 60000,
+      "part_rows": 15000,
+      "bom_rows": 30000,
+      "supply_rows": 20000
+    },
+    "ok": true
+  },
+  "files": {
+    "bom.tsv": 507886,
+    "part.tsv": 1020594,
+    "part_stock.tsv": 1995274,
+    "parts_category.tsv": 3695,
+    "purchase_item.tsv": 5195158,
+    "purchase_order.tsv": 3103195,
+    "req_item.tsv": 13997679,
+    "requisition.tsv": 7337396,
+    "stock_log.tsv": 74265261,
+    "supplier.tsv": 51161,
+    "supply.tsv": 779597
+  },
+  "generated_at": "2026-12-14T22:54:59"
+}
