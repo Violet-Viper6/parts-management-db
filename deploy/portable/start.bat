@@ -34,7 +34,7 @@ if errorlevel 1 (
 tasklist /fi "imagename eq app.exe" 2>nul | find /i "app.exe" >nul
 if not errorlevel 1 (
   echo 应用已在运行，直接打开浏览器。
-  start "" "http://127.0.0.1:%APPPORT%"
+  call :OPEN
   exit /b 0
 )
 
@@ -49,11 +49,27 @@ if errorlevel 1 (
   exit /b 1
 )
 
-start "" "http://127.0.0.1:%APPPORT%"
+call :OPEN
 echo.
 echo 系统已启动：http://127.0.0.1:%APPPORT%
 echo 本窗口可以关闭，服务不会停；要停止请运行 stop.bat
 ping -n 4 127.0.0.1 >nul
+exit /b 0
+
+:OPEN
+rem 优先用 Edge/Chrome：IE 和旧版 Edge 不支持本系统的现代 JS，按钮会点不动
+set "BROWSER="
+if exist "%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe" set "BROWSER=%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe"
+if not defined BROWSER if exist "%ProgramFiles%\Microsoft\Edge\Application\msedge.exe" set "BROWSER=%ProgramFiles%\Microsoft\Edge\Application\msedge.exe"
+if not defined BROWSER if exist "%ProgramFiles%\Google\Chrome\Application\chrome.exe" set "BROWSER=%ProgramFiles%\Google\Chrome\Application\chrome.exe"
+if not defined BROWSER if exist "%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe" set "BROWSER=%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe"
+if defined BROWSER (
+  start "" "%BROWSER%" "http://127.0.0.1:%APPPORT%"
+) else (
+  echo [提示] 没有找到 Edge/Chrome，改用系统默认浏览器。
+  echo        如果页面按钮点不动，请安装 Edge 或 Chrome 后再运行本脚本。
+  start "" "http://127.0.0.1:%APPPORT%"
+)
 exit /b 0
 
 :WAIT_DB

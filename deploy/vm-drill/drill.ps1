@@ -1,4 +1,4 @@
-# 在虚拟机内部执行的 6B 验收脚本（由 host_run_drill.ps1 推送并调用）
+﻿# 在虚拟机内部执行的 6B 验收脚本（由 host_run_drill.ps1 推送并调用）
 # 前置：zip 已放到 C:\drill\pkg.zip，且以管理员身份运行
 param(
     [string]$Zip = "C:\drill\pkg.zip",

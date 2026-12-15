@@ -1,4 +1,4 @@
-# 宿主机侧：把 6B 便携包推进 VMware 虚拟机，自动跑完验收，再取回结果
+﻿# 宿主机侧：把 6B 便携包推进 VMware 虚拟机，自动跑完验收，再取回结果
 #
 # 前置：
 #   1) VMware Workstation 已安装（本机 G:\vmware\vmrun.exe）

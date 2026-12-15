@@ -1,4 +1,4 @@
-# 阶段 6B 便携包构建脚本（在开发机上运行）
+﻿# 阶段 6B 便携包构建脚本（在开发机上运行）
 #
 # 作用：把「官方 MySQL 8.0.40 绿色版 + PyInstaller 打包的 app.exe + bat 脚本」
 #       组装成可直接拷到别的电脑运行的绿色包，并压成 zip。
@@ -95,7 +95,7 @@ Set-Content -Path (Join-Path $pkg "backup\.keep") -Value "" -Encoding ascii
 
 # 5) 打包 zip
 Write-Host "[5/6] 压缩 ..."
-$zip = Join-Path $OutDir "零件管理系统-便携版-v1.0.zip"
+$zip = Join-Path $OutDir "零件管理系统-便携版-v1.1.zip"
 if (Test-Path $zip) { Remove-Item $zip -Force }
 tar.exe -a -c -f $zip -C $PkgRoot "零件管理系统-便携版"
 

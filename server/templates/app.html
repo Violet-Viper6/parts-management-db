@@ -563,8 +563,20 @@ window.__SESSION__ = {
   role_en: {{ role_en|tojson }}
 };
 </script>
-<script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/SplitText.min.js"></script>
+<script>
+(function(){
+  var ok = window.fetch && window.Promise && Array.isArray && Array.prototype.forEach && window.JSON;
+  if (!ok) {
+    document.write('<div style="position:fixed;z-index:99999;inset:0;background:#141414;color:#fff;font:16px/1.9 system-ui,sans-serif;padding:12vh 10vw;box-sizing:border-box">'
+      + '<h2 style="margin:0 0 14px;font-size:26px">浏览器版本过低</h2>'
+      + '<p>当前浏览器无法运行本系统（缺少现代 JavaScript 支持），所以按钮点了没反应。</p>'
+      + '<p>请改用 <b>Microsoft Edge</b> 或 <b>Google Chrome</b> 打开：<br><code style="background:#222;padding:4px 8px;border-radius:4px">http://127.0.0.1:5000</code></p>'
+      + '<p style="color:#aaa">如果系统里没有这两个浏览器，请先安装其中一个再运行 start.bat。</p></div>');
+  }
+})();
+</script>
+<script src="{{ url_for('static', filename='vendor/gsap.min.js', v='1') }}"></script>
+<script src="{{ url_for('static', filename='vendor/SplitText.min.js', v='1') }}"></script>
 <script src="{{ url_for('static', filename='panels.js', v='28') }}"></script>
 <script src="{{ url_for('static', filename='app.js', v='27') }}"></script>
 <script src="{{ url_for('static', filename='seg.js', v='19') }}"></script>

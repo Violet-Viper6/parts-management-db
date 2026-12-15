@@ -99,7 +99,7 @@ server\tools\stage6\shots_stage6.py     # 阶段 6 网页截图
 ```
 deploy\build_package.ps1     # 一键构建：下载官方 MySQL ZIP → 裁剪 → PyInstaller → 组装 → 压 zip
 deploy\portable\             # 包内脚本源文件（init_db/start/stop/backup/restore/my.ini/部署说明）
-release\零件管理系统-便携版-v1.0.zip   # 交付物（不进 Git，见 .gitignore）
+release\零件管理系统-便携版-v1.1.zip   # 交付物（不进 Git，见 .gitignore）
 ```
 
 构建、实测数据、已知限制见 `docs/阶段6B-部署包说明.md`；VM 验收清单见 `docs/stage6b/vm-checklist.md`。
