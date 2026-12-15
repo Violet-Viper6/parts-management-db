@@ -10,6 +10,7 @@
 import os
 import re
 import secrets
+import sys
 from datetime import date, datetime
 from decimal import Decimal
 
@@ -21,6 +22,9 @@ import db
 import security as sec
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+# 便携版（PyInstaller）下资源在解包目录，运行期文件（.session_key）要落在 exe 同级
+_FROZEN = getattr(sys, "frozen", False)
+RUNTIME_DIR = os.path.dirname(os.path.abspath(sys.executable)) if _FROZEN else BASE_DIR
 
 
 # ------------------------------------------------------------------ JSON
@@ -36,7 +40,11 @@ class ApiJSON(DefaultJSONProvider):
         return DefaultJSONProvider.default(o)
 
 
-app = Flask(__name__)
+app = Flask(
+    __name__,
+    template_folder=os.path.join(getattr(sys, "_MEIPASS", BASE_DIR), "templates"),
+    static_folder=os.path.join(getattr(sys, "_MEIPASS", BASE_DIR), "static"),
+)
 app.json = ApiJSON(app)
 app.json.sort_keys = False
 
@@ -46,7 +54,7 @@ def _secret_key():
     env = os.getenv("SECRET_KEY")
     if env:
         return env
-    path = os.path.join(BASE_DIR, ".session_key")
+    path = os.path.join(RUNTIME_DIR, ".session_key")
     if os.path.isfile(path):
         with open(path, "rb") as f:
             return f.read()

@@ -5,6 +5,7 @@
 换电脑只改配置，不动代码（对应 plan.md 2.7）。
 """
 import os
+import sys
 from contextlib import contextmanager
 
 import pymysql
@@ -20,20 +21,34 @@ DEFAULTS = {
 }
 
 
-def _load_dotenv():
-    """极简 .env 读取，避免额外依赖 python-dotenv。"""
+def _config_dirs():
+    """.env 可能出现的目录，按优先级：源码目录 -> exe 同级（便携版）-> 当前目录。"""
     here = os.path.dirname(os.path.abspath(__file__))
-    for name in (".env", "env"):
-        path = os.path.join(here, name)
-        if not os.path.isfile(path):
-            continue
-        with open(path, "r", encoding="utf-8") as f:
-            for line in f:
-                line = line.strip()
-                if not line or line.startswith("#") or "=" not in line:
-                    continue
-                k, v = line.split("=", 1)
-                os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
+    dirs = [here]
+    if getattr(sys, "frozen", False):
+        dirs.append(os.path.dirname(os.path.abspath(sys.executable)))
+    dirs.append(os.getcwd())
+    seen = []
+    for d in dirs:
+        if d and d not in seen:
+            seen.append(d)
+    return seen
+
+
+def _load_dotenv():
+    """极简 .env 读取，避免额外依赖 python-dotenv。先读到的优先（setdefault）。"""
+    for here in _config_dirs():
+        for name in (".env", "env"):
+            path = os.path.join(here, name)
+            if not os.path.isfile(path):
+                continue
+            with open(path, "r", encoding="utf-8") as f:
+                for line in f:
+                    line = line.strip()
+                    if not line or line.startswith("#") or "=" not in line:
+                        continue
+                    k, v = line.split("=", 1)
+                    os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
 
 
 _load_dotenv()
