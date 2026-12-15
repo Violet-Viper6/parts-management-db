@@ -95,7 +95,7 @@ Set-Content -Path (Join-Path $pkg "backup\.keep") -Value "" -Encoding ascii
 
 # 5) 打包 zip
 Write-Host "[5/6] 压缩 ..."
-$zip = Join-Path $OutDir "零件管理系统-便携版-v1.1.zip"
+$zip = Join-Path $OutDir "零件管理系统-便携版-v1.3.zip"
 if (Test-Path $zip) { Remove-Item $zip -Force }
 tar.exe -a -c -f $zip -C $PkgRoot "零件管理系统-便携版"
 

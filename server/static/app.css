@@ -760,6 +760,9 @@ table.t.tight th{font-size:10.5px}
 /* GSAP 接管时关掉 CSS 过渡，避免两套动画叠加 */
 .seg--anim .seg-thumb{transition:none}
 .seg--anim .seg-pane{transition:none}
+.seg--anim .seg-pane{pointer-events:none}
+.seg--anim .seg-pane.is-on{pointer-events:auto}
+.seg--anim .seg-pane[style*="visibility: visible"],.seg--anim .seg-pane[style*="visibility: inherit"]{pointer-events:auto}
 .seg-thumb::after{
   content:''; position:absolute; inset:0;
   background:radial-gradient(120% 140% at 50% 0%,rgba(255,106,0,.18),transparent 70%);

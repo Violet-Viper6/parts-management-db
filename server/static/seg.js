@@ -45,7 +45,7 @@
 
     /* 初始态：直接对齐到当前选中档，不做入场动画 */
     gsap.set(thumb, { xPercent: current * 100, x: 0 });
-    panes.forEach((p, i) => gsap.set(p, { autoAlpha: i === current ? 1 : 0, y: 0 }));
+    panes.forEach((p, i) => { gsap.set(p, { autoAlpha: i === current ? 1 : 0, y: 0 }); p.classList.toggle('is-on', i === current); });
 
     /* 一档 = 一条 timeline；位置参数让「滑块 / 旧档 / 新档」叠在同一段时间里 */
     inputs.forEach(input => {
@@ -57,6 +57,8 @@
         const out = panes[current];
         const into = panes[next];
         current = next;
+        if (out) out.classList.remove('is-on');
+        if (into) into.classList.add('is-on');
 
         if (tl) tl.kill();                 // 快速连点时只留最新一条
         tl = gsap.timeline({ defaults: { overwrite: 'auto' } });

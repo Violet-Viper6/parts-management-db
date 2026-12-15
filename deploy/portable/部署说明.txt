@@ -53,7 +53,7 @@ Q2. 提示端口 5050 或 5000 被占用
     和 app\.env 里的 DB_PORT / APP_PORT（两处要一致），然后重新 init_db.bat。
 
 Q3. 页面能打开，但「新增类别」等按钮点了没反应
-    99% 是用了 IE 或旧版 Edge。IE 不支持本系统的现代 JavaScript。
+    v1.3 已修复分段页签「看得见但点不动」的问题；IE 仍不支持本系统，请用 Edge/Chrome。
     请用 Microsoft Edge 或 Google Chrome 打开 http://127.0.0.1:5000；
     新版 start.bat 已自动优先用 Edge/Chrome，若仍不行说明机器上没装，装一个即可。
 
