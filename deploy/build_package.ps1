@@ -22,7 +22,7 @@ param(
 $ErrorActionPreference = "Stop"
 $repo = Split-Path -Parent $PSScriptRoot
 if (-not $OutDir) { $OutDir = Join-Path $repo "release" }
-$pkg = Join-Path $PkgRoot "零件管理系统-便携版"
+$pkg = Join-Path $PkgRoot "PartsSystemPortable"
 $mysqlZip = Join-Path $DownloadDir "mysql-8.0.40-winx64.zip"
 $mysqlUrl = "https://cdn.mysql.com//archives/mysql-8.0/mysql-8.0.40-winx64.zip"
 
@@ -95,9 +95,9 @@ Set-Content -Path (Join-Path $pkg "backup\.keep") -Value "" -Encoding ascii
 
 # 5) 打包 zip
 Write-Host "[5/6] 压缩 ..."
-$zip = Join-Path $OutDir "零件管理系统-便携版-v1.3.zip"
+$zip = Join-Path $OutDir "零件管理系统-便携版-v1.4.zip"
 if (Test-Path $zip) { Remove-Item $zip -Force }
-tar.exe -a -c -f $zip -C $PkgRoot "零件管理系统-便携版"
+tar.exe -a -c -f $zip -C $PkgRoot "PartsSystemPortable"
 
 # 6) 汇总
 Write-Host "[6/6] 完成"

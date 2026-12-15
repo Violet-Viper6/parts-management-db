@@ -21,6 +21,10 @@ if not exist "%BIN%\mysqld.exe" (
   echo [错误] 找不到 runtime\mysql\bin\mysqld.exe，压缩包可能没解压完整。
   goto :FAIL
 )
+if not exist "%MYSQL%\my.ini" (
+  echo [错误] 找不到 runtime\mysql\my.ini，请确认包解压完整，且路径里不要有中文/特殊字符。
+  goto :FAIL
+)
 if not exist "%ROOT%\logs" mkdir "%ROOT%\logs"
 if not exist "%ROOT%\data" mkdir "%ROOT%\data"
 
